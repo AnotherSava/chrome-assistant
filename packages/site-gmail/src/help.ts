@@ -37,6 +37,13 @@ export function renderHelp(): string {
   </div>
 
   <div class="help-section">
+    <div class="help-section-title">On the Gmail page</div>
+    <div class="help-sections-grid">
+      <div class="help-grid-item"><span class="help-grid-label">Mute topic</span><span> A button in Gmail's toolbar above a groups.io conversation. It archives the topic's mail in your inbox and mutes the topic on groups.io, answering groups.io's question in a background tab. groups.io access is asked for at the first click.</span></div>
+    </div>
+  </div>
+
+  <div class="help-section">
     <div class="help-section-title">Top bar</div>
     <div class="help-sections-grid">
       <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn">${ICON_ZOOM_OUT}</span> <span class="help-btn">${ICON_ZOOM_IN}</span></span><span> Zoom out / in (also <b>Ctrl</b>+<b>\u2212</b> / <b>Ctrl</b>+<b>=</b>)<br>Zoom level is saved independently</span></div>
