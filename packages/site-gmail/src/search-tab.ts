@@ -1,7 +1,7 @@
 import { escapeHtml } from "@core/icons.js";
 import { loadSettings, saveSetting } from "@core/settings.js";
 import type { GmailLabel } from "@core/types.js";
-import { buildErrorHtml, type ErrorHint } from "@core/error-display.js";
+import { buildErrorHtml, errorText, type ErrorHint } from "@core/error-display.js";
 
 interface LabelTreeNode { name: string; fullName: string; id: string; type: string; children: LabelTreeNode[] }
 
@@ -401,7 +401,7 @@ function renderLabels(labels: GmailLabel[]): void {
     setupLabelHandlers();
     updateCacheProgress();
   } catch (err) {
-    showContent(`<div class="status">Error: ${escapeHtml(err instanceof Error ? err.message : String(err))}</div>`);
+    showContent(`<div class="status">Error: ${escapeHtml(errorText(err))}</div>`);
   }
 }
 

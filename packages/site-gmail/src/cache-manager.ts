@@ -1,4 +1,5 @@
 import type { GmailLabel } from "@core/types.js";
+import { errorText } from "@core/error-display.js";
 import * as db from "./cache-db.js";
 import { fetchLabels, fetchLabelMessageIdsPage, fetchScopedMessageIdsPage } from "./gmail-api.js";
 
@@ -655,9 +656,9 @@ export class CacheManager {
           this.emitOrchestratorProgress(actions[actions.length - 1]);
           errorBackoff = 1000; // reset on success
         } catch (err) {
-          const errorText = err instanceof Error ? err.message : String(err);
-          console.error(`[cache] Error during ${actions[0].type}: ${errorText}`);
-          this.emitProgress({ phase: this.orchestratorProgressPhase(actions[0]), labelsTotal: this.buildLabelQueryList().length, labelsDone: this.processedLabels.size, errorText });
+          const message = errorText(err);
+          console.error(`[cache] Error during ${actions[0].type}: ${message}`);
+          this.emitProgress({ phase: this.orchestratorProgressPhase(actions[0]), labelsTotal: this.buildLabelQueryList().length, labelsDone: this.processedLabels.size, errorText: message });
           await new Promise<void>(r => { this.errorBackoffResolve = r; this.errorBackoffTimeout = setTimeout(() => { this.errorBackoffResolve = null; this.errorBackoffTimeout = undefined; r(); }, errorBackoff); });
           errorBackoff = Math.min(errorBackoff * 2, 30_000);
         }

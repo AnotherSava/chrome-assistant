@@ -1,5 +1,5 @@
 import { escapeHtml, ICON_ARCHIVE, ICON_TRASH } from "@core/icons.js";
-import { buildErrorHtml, type ErrorHint } from "@core/error-display.js";
+import { buildErrorHtml, errorText, type ErrorHint } from "@core/error-display.js";
 import { fetchMessagesFull, archiveMessages, unarchiveMessages, trashMessages, untrashMessages, formatLabelForQuery } from "./gmail-api.js";
 import { extractExpiryDate } from "./expiry.js";
 import { extractMaxDiscount } from "./discount.js";
@@ -237,7 +237,7 @@ async function handleArchive(record: DealsCacheRecord): Promise<void> {
   } catch (err) {
     currentRecords.splice(originalIndex >= 0 ? originalIndex : currentRecords.length, 0, record);
     renderRecords();
-    showActionError(`Archive failed: ${err instanceof Error ? err.message : String(err)}`);
+    showActionError(`Archive failed: ${errorText(err)}`);
     return;
   }
   await removeFromLabelIndex(pendingId, messageIds);
@@ -250,7 +250,7 @@ async function handleArchive(record: DealsCacheRecord): Promise<void> {
       try {
         await unarchiveMessages(messageIds, pendingId);
       } catch (err) {
-        showActionError(`Undo failed: ${err instanceof Error ? err.message : String(err)}`);
+        showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
       await addToLabelIndex(pendingId, messageIds);
@@ -275,7 +275,7 @@ async function handleDelete(record: DealsCacheRecord): Promise<void> {
   } catch (err) {
     currentRecords.splice(originalIndex >= 0 ? originalIndex : currentRecords.length, 0, record);
     renderRecords();
-    showActionError(`Delete failed: ${err instanceof Error ? err.message : String(err)}`);
+    showActionError(`Delete failed: ${errorText(err)}`);
     return;
   }
   if (pendingId) await removeFromLabelIndex(pendingId, messageIds);
@@ -289,7 +289,7 @@ async function handleDelete(record: DealsCacheRecord): Promise<void> {
       try {
         await untrashMessages(messageIds);
       } catch (err) {
-        showActionError(`Undo failed: ${err instanceof Error ? err.message : String(err)}`);
+        showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
       if (pendingId) await addToLabelIndex(pendingId, messageIds);
@@ -377,7 +377,7 @@ export async function activate(): Promise<void> {
     lastRenderedLabelKey = labelKey;
   } catch (err) {
     if (generation !== renderGeneration || !isActive) return;
-    renderErrorState(`Failed to load emails: ${err instanceof Error ? err.message : String(err)}`);
+    renderErrorState(`Failed to load emails: ${errorText(err)}`);
   }
 }
 

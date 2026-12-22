@@ -1,5 +1,5 @@
 import { escapeHtml, ICON_ARCHIVE, ICON_TRASH } from "@core/icons.js";
-import { buildErrorHtml, type ErrorHint } from "@core/error-display.js";
+import { buildErrorHtml, errorText, type ErrorHint } from "@core/error-display.js";
 import { fetchMessagesMetadata, formatLabelForQuery, archiveMessages, unarchiveMessages, trashMessages, untrashMessages } from "./gmail-api.js";
 import { getSummaryRecords, putSummaryRecords, deleteSummaryRecords, removeFromLabelIndex, addToLabelIndex, SUMMARY_REMINDERS_STORE } from "./cache-db.js";
 import { pushUndo } from "./undo-stack.js";
@@ -286,7 +286,7 @@ async function handleArchive(subject: string): Promise<void> {
   } catch (err) {
     currentRecords = [...currentRecords, ...affected];
     renderRecords();
-    showActionError(`Archive failed: ${err instanceof Error ? err.message : String(err)}`);
+    showActionError(`Archive failed: ${errorText(err)}`);
     return;
   }
   const navigateBack = wasViewingActionedRow(subject, affected);
@@ -300,7 +300,7 @@ async function handleArchive(subject: string): Promise<void> {
       try {
         await unarchiveMessages(messageIds, remindId);
       } catch (err) {
-        showActionError(`Undo failed: ${err instanceof Error ? err.message : String(err)}`);
+        showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
       await addToLabelIndex(remindId, messageIds);
@@ -326,7 +326,7 @@ async function handleDelete(subject: string): Promise<void> {
   } catch (err) {
     currentRecords = [...currentRecords, ...affected];
     renderRecords();
-    showActionError(`Delete failed: ${err instanceof Error ? err.message : String(err)}`);
+    showActionError(`Delete failed: ${errorText(err)}`);
     return;
   }
   if (remindId) await removeFromLabelIndex(remindId, messageIds);
@@ -339,7 +339,7 @@ async function handleDelete(subject: string): Promise<void> {
       try {
         await untrashMessages(messageIds);
       } catch (err) {
-        showActionError(`Undo failed: ${err instanceof Error ? err.message : String(err)}`);
+        showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
       if (remindId) await addToLabelIndex(remindId, messageIds);
@@ -411,7 +411,7 @@ export async function activate(): Promise<void> {
     lastRenderedLabelKey = labelId;
   } catch (err) {
     if (generation !== renderGeneration || !isActive) return;
-    renderErrorState(`Failed to load emails: ${err instanceof Error ? err.message : String(err)}`);
+    renderErrorState(`Failed to load emails: ${errorText(err)}`);
   }
 }
 

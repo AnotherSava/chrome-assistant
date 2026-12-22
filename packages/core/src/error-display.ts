@@ -6,6 +6,11 @@ export interface ErrorHint {
   linkUrl?: string;
 }
 
+/** The text to show for a caught value, which need not be an Error. */
+export function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
 export function buildErrorHtml(errorText: string, hint: ErrorHint | null | undefined): string {
   let html = `<div class="status error">${escapeHtml(errorText)}`;
   if (hint) {
