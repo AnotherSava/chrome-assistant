@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { conversationPage, GROUPS_IO_MESSAGE, PLAIN_MESSAGE } from "./fixtures/gmail-conversation.js";
+import { MUTE_LINK } from "./fixtures/groupsio-pages.js";
 
-const TOPIC = { muteLink: "https://groups.io/mt/100000001/1234567", listKey: "18xx.groups.io", subject: "1830 brown zone price", threadInboxIds: ["1a00000000000002"] };
+const TOPIC = { muteLink: MUTE_LINK, listKey: "18xx.groups.io", subject: "1830 brown zone price", threadInboxIds: ["1a00000000000002"] };
 
 /** What the service worker answers; each test sets what it needs. */
 let inspectAnswer: unknown;
