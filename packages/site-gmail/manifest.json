@@ -17,6 +17,9 @@
   "host_permissions": [
     "https://mail.google.com/*"
   ],
+  "optional_host_permissions": [
+    "https://groups.io/*"
+  ],
   "oauth2": {
     "client_id": "726365485537-g0otc0f1bti0ekjo8bikm4h1ka67j6bp.apps.googleusercontent.com",
     "scopes": [
@@ -27,6 +30,13 @@
     "service_worker": "dist/background.js",
     "type": "module"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["dist/gmail-mute-button.js"],
+      "run_at": "document_idle"
+    }
+  ],
   "side_panel": {
     "default_path": "dist/sidepanel.html"
   },

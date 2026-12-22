@@ -16,8 +16,6 @@ vi.mock("../src/cache-db.js", () => {
 // Mock gmail-api
 vi.mock("../src/gmail-api.js", () => ({
   fetchLabels: vi.fn(),
-  fetchLabelMessageIds: vi.fn(),
-  fetchScopedMessageIds: vi.fn(),
   fetchLabelMessageIdsPage: vi.fn(),
   fetchScopedMessageIdsPage: vi.fn().mockResolvedValue({ ids: [], nextPageToken: null }),
 }));
@@ -34,8 +32,6 @@ const mockDb = dbMock as unknown as {
 
 const mockApi = apiMock as unknown as {
   fetchLabels: ReturnType<typeof vi.fn>;
-  fetchLabelMessageIds: ReturnType<typeof vi.fn>;
-  fetchScopedMessageIds: ReturnType<typeof vi.fn>;
   fetchLabelMessageIdsPage: ReturnType<typeof vi.fn>;
   fetchScopedMessageIdsPage: ReturnType<typeof vi.fn>;
 };

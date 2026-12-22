@@ -14,6 +14,10 @@ nav_order: 1
 - **Cache Manager** (`cache-manager.ts`) — Data layer. Fetches and indexes Gmail messages, resolves label descendants, pushes results via callback when data is available.
 - **Gmail API** (`gmail-api.ts`) — Network layer. OAuth2 auth, label fetch, per-page message ID fetch with configurable concurrency, scope-based message search with parallel segments, search query building.
 - **Cache DB** (`cache-db.ts`) — IndexedDB persistence. Meta store for label indexes (`labelIdx:*`) and fetch state, plus the `summary-deals` and `summary-reminders` stores holding the Summary tab's extracted per-message records. No per-message label data — co-labels computed via index intersection.
+- **Mute topic button** (`gmail-mute-button.ts`) — Content script on Gmail. Puts a Mute topic button in Gmail's conversation toolbar when the open conversation carries a groups.io mute link, and shows the outcome in a toast. Chrome loads it as a classic script, so it imports types only; `vite.config.ts` fails the build otherwise.
+- **Topic mute service** (`topic-mute-service.ts`) — The service worker's end of the button's requests, which the content script cannot serve itself: it has no Gmail API token and no `chrome.permissions`.
+- **Topic mute** (`topic-mute.ts`) — Gmail half of a mute. Finds the conversation's groups.io topic and archives the topic's inbox mail by removing INBOX only.
+- **groups.io confirm** (`groupsio-confirm.ts`) — groups.io half of a mute. Answers the topic's Mute Topic question in a background tab and counts the mute as done only when groups.io's Muted Topics page then lists the topic.
 
 ## Message Types (sidepanel → service worker)
 
@@ -41,6 +45,16 @@ nav_order: 1
 | `userNavigated` | User navigated Gmail to a different list view (not caused by the extension) |
 | `labelMessageIds` | Reply to `getLabelMessageIds`. Carries `{ requestId, labelId, ids }` where `labelId` is the resolved label ID (`null` if the name matches no label) and `ids` are its cached message IDs. |
 | `gmailHashChanged` | Gmail tab URL changed (or sidepanel just connected). Carries `{ hash, isListView }` — the decoded hash and whether it is a list view. Summary tab uses this to keep the clicked row highlighted until Gmail navigates away to a list view. |
+
+## Message Types (Gmail content script → service worker)
+
+The Mute topic button sends one-off messages with `chrome.runtime.sendMessage`, outside the sidepanel port; the service worker answers each through `sendResponse`.
+
+| Message | Purpose |
+|---------|---------|
+| `inspectGroupsIoTopic` | Carries `{ threadId }`. Sent once the open conversation shows a groups.io mute link. The service worker reads the thread and answers `{ ok: true, topic }`, where `topic` is null when no message carries both a mute link and a List-Id, or `{ ok: false, error }`. |
+| `muteGroupsIoTopic` | Carries `{ threadId }`, sent in the button's click handler. The service worker starts `chrome.permissions.request` for groups.io in the listener's synchronous turn, since Chrome hands the click's user gesture to that turn only. It then re-reads the thread, archives the topic and mutes it on groups.io, answering `{ ok: true, subject, archived, outcome }` or `{ ok: false, error, archived }`. |
+| `showGroupsIoTab` | Carries `{ tabId }`, from the toast's "Show groups.io tab" action. Brings the groups.io tab a mute left open, and its window, to the front. |
 
 ## Key Flows
 
@@ -142,3 +156,14 @@ The cache manager includes a synthetic label with ID `NONE` that represents mess
 2. Service worker compares new hash against `lastExtensionNavHash`
 3. If hash does NOT match the extension's last navigation and is a list view, service worker sends `userNavigated` to sidepanel
 4. Sidepanel clears active label selection
+
+### Mute Topic
+
+The side panel takes no part in this flow: the content script on the Gmail page talks to the service worker directly.
+
+1. The content script watches the Gmail page and, once an open conversation shows a `groups.io/mt/` link, sends `inspectGroupsIoTopic` with the thread ID from the subject heading
+2. The service worker reads the thread through the Gmail API; when it answers with a topic, the content script puts the Mute topic button beside Gmail's Archive/Spam/Delete group
+3. On a click, the content script sends `muteGroupsIoTopic`; the service worker starts the groups.io permission request before anything else, then re-reads the thread
+4. `topic-mute.ts` removes INBOX from the conversation and from inbox messages with the topic's List-Id and stripped subject, and drops them from `labelIdx:INBOX`
+5. `groupsio-confirm.ts` opens the mute link in a background tab. With the permission granted it answers Yes, and closes the tab only when the Muted Topics page that follows lists the topic. Without the permission, or on any page it does not recognize, the tab stays open and its ID comes back in the outcome
+6. Once the archive has gone through, the content script presses Gmail's own Archive so the open page shows the change, and reports the outcome in a toast

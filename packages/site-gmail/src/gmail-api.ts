@@ -82,42 +82,6 @@ export function buildSearchQuery(labelName: string | string[] | null, scope: str
   return parts.join(" ");
 }
 
-
-/** Fetch all message IDs for a label, paginating automatically. Uses labelIds API parameter for reliable filtering (avoids search query syntax issues with system/category labels). */
-export async function fetchLabelMessageIds(labelId: string, scopeDate?: string, beforeDate?: string): Promise<string[]> {
-  const token = await getAuthToken();
-  const allIds: string[] = [];
-  let pageToken: string | undefined;
-  do {
-    let path = `/messages?maxResults=500&labelIds=${encodeURIComponent(labelId)}`;
-    const qParts: string[] = [];
-    if (scopeDate) qParts.push(`after:${scopeDate}`);
-    if (beforeDate) qParts.push(`before:${beforeDate}`);
-    if (qParts.length > 0) path += `&q=${encodeURIComponent(qParts.join(" "))}`;
-    if (pageToken) path += `&pageToken=${encodeURIComponent(pageToken)}`;
-    const data = await gmailFetch<MessagesListResponse>(path, token);
-    for (const msg of data.messages ?? []) allIds.push(msg.id);
-    pageToken = data.nextPageToken ?? undefined;
-  } while (pageToken);
-  return allIds;
-}
-
-/** Fetch all message IDs matching a scope date (q=after:DATE), paginating automatically. No label filter — returns IDs across all labels. Calls onProgress after each page with the running total. */
-export async function fetchScopedMessageIds(scopeDate: string, onProgress?: (count: number) => void): Promise<string[]> {
-  const token = await getAuthToken();
-  const allIds: string[] = [];
-  let pageToken: string | undefined;
-  do {
-    let path = `/messages?maxResults=500&q=${encodeURIComponent(`after:${scopeDate}`)}`;
-    if (pageToken) path += `&pageToken=${encodeURIComponent(pageToken)}`;
-    const data = await gmailFetch<MessagesListResponse>(path, token);
-    for (const msg of data.messages ?? []) allIds.push(msg.id);
-    pageToken = data.nextPageToken ?? undefined;
-    if (onProgress) onProgress(allIds.length);
-  } while (pageToken);
-  return allIds;
-}
-
 export interface PageResult {
   ids: string[];
   nextPageToken: string | null;
@@ -171,6 +135,7 @@ interface MessagePart {
 interface MessageGetResponse {
   id: string;
   threadId?: string;
+  labelIds?: string[];
   internalDate?: string;
   payload?: MessagePart;
 }
@@ -262,10 +227,56 @@ export async function fetchMessagesFull(ids: string[], concurrency: number = 5, 
   return fetchMessagesConcurrent(ids, concurrency, fetchOneMessageFull, onProgress);
 }
 
-/** Batch-modify labels on a set of messages. Returns 204 on success. */
+/** A thread message with what the topic mute needs: its labels, Subject and List-Id headers, and every text part decoded but otherwise raw (HTML keeps its markup, so link targets survive). */
+export interface ThreadMessage { id: string; labelIds: string[]; date: number; subject: string; listId: string; bodies: string[] }
+
+function collectTextBodies(part: MessagePart | undefined, out: string[]): string[] {
+  if (!part) return out;
+  if ((part.mimeType === "text/plain" || part.mimeType === "text/html") && part.body?.data) out.push(decodeBase64Url(part.body.data));
+  for (const child of part.parts ?? []) collectTextBodies(child, out);
+  return out;
+}
+
+/** Every message of a thread, in full. */
+export async function fetchThreadMessages(threadId: string): Promise<ThreadMessage[]> {
+  const token = await getAuthToken();
+  const data = await gmailFetch<{ messages?: MessageGetResponse[] }>(`/threads/${encodeURIComponent(threadId)}?format=full`, token);
+  return (data.messages ?? []).map((m) => ({ id: m.id, labelIds: m.labelIds ?? [], date: m.internalDate ? parseInt(m.internalDate, 10) : 0, subject: parseHeader(m.payload?.headers, "Subject"), listId: parseHeader(m.payload?.headers, "List-Id"), bodies: collectTextBodies(m.payload, []) }));
+}
+
+/** IDs of every message in a label that matches a search query, all pages. */
+export async function searchLabelMessageIds(labelId: string, query: string): Promise<string[]> {
+  const token = await getAuthToken();
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    let path = `/messages?maxResults=500&labelIds=${encodeURIComponent(labelId)}&q=${encodeURIComponent(query)}`;
+    if (pageToken) path += `&pageToken=${encodeURIComponent(pageToken)}`;
+    const data = await gmailFetch<MessagesListResponse>(path, token);
+    for (const msg of data.messages ?? []) ids.push(msg.id);
+    pageToken = data.nextPageToken ?? undefined;
+  } while (pageToken);
+  return ids;
+}
+
+export interface MessageListHeaders { id: string; subject: string; listId: string }
+
+async function fetchOneMessageListHeaders(id: string, token: string): Promise<MessageListHeaders> {
+  const data = await gmailFetch<MessageGetResponse>(`/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=List-Id`, token);
+  return { id: data.id, subject: parseHeader(data.payload?.headers, "Subject"), listId: parseHeader(data.payload?.headers, "List-Id") };
+}
+
+/** Subject and List-Id headers of many messages. */
+export async function fetchMessagesListHeaders(ids: string[], concurrency: number = 10): Promise<MessageListHeaders[]> {
+  return fetchMessagesConcurrent(ids, concurrency, fetchOneMessageListHeaders);
+}
+
+/** Batch-modify labels on a set of messages. */
 export async function modifyMessageLabels(ids: string[], addLabelIds: string[], removeLabelIds: string[]): Promise<void> {
-  if (ids.length === 0) return;
-  await gmailPost("/messages/batchModify", { ids, addLabelIds, removeLabelIds });
+  // batchModify takes at most 1000 ids per call.
+  for (let start = 0; start < ids.length; start += 1000) {
+    await gmailPost("/messages/batchModify", { ids: ids.slice(start, start + 1000), addLabelIds, removeLabelIds });
+  }
 }
 
 /** Remove a label from messages (e.g. archive = remove "pending"). */

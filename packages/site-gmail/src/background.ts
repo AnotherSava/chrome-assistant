@@ -1,8 +1,9 @@
 import type { PinMode } from "@core/types.js";
 import { loadSettings, onSettingChanged } from "@core/settings.js";
-import type { ErrorHint } from "@core/error-display.js";
+import { errorText, type ErrorHint } from "@core/error-display.js";
 import { type GmailLabel, buildSearchQuery } from "./gmail-api.js";
 import { CacheManager, type CacheProgress, type ResultPush } from "./cache-manager.js";
+import { handleTopicMuteMessage } from "./topic-mute-service.js";
 
 const GMAIL_PATTERN = /^https:\/\/mail\.google\.com\//;
 const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/another-assistant-for-gma/hmkfblmfbeakcddfocbnochpmbaiaakl";
@@ -227,10 +228,10 @@ export function startOrchestrator(accountPath: string, scopeTimestamp?: number |
     currentAccountPath = null;
     labelsPushed = false;
     chrome.alarms.clear(CACHE_ALARM_NAME).catch(() => {});
-    const errorText = err instanceof Error ? err.message : String(err);
-    const hint = buildFetchErrorHint(errorText);
+    const message = errorText(err);
+    const hint = buildFetchErrorHint(message);
     for (const [port] of portState) {
-      try { port.postMessage({ type: "fetchError", errorText, hint }); } catch { /* port may be dead */ }
+      try { port.postMessage({ type: "fetchError", errorText: message, hint }); } catch { /* port may be dead */ }
     }
   });
 }
@@ -406,6 +407,8 @@ function broadcastGmailHash(windowId: number, url: string | null | undefined): v
   const isListView = !onGmail || isGmailListView(url!);
   broadcastToWindow(windowId, { type: "gmailHashChanged", hash, isListView });
 }
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender: chrome.runtime.MessageSender, sendResponse: (response: unknown) => void) => handleTopicMuteMessage(message, sendResponse));
 
 chrome.runtime.onConnect.addListener((port: chrome.runtime.Port) => {
   if (port.name !== "sidepanel") return;

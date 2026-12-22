@@ -62,16 +62,20 @@ packages/
     src/
       settings.ts                 chrome.storage.local persistence (loadSettings / saveSetting / onSettingChanged)
       icons.ts                    shared SVG icon constants, escapeHtml
-      error-display.ts            shared error UI helper (buildErrorHtml with optional hint link)
+      error-display.ts            shared error UI helper (buildErrorHtml with optional hint link, errorText for a caught value)
       types.ts                    shared TypeScript types (PinMode, GmailLabel)
       sidepanel.css               shared side panel styles (dark theme, top bar, labels, help, zoom)
     tests/                        unit tests for core modules
   site-gmail/
-    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID)
+    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID, Mute topic content script, optional groups.io host permission)
     sidepanel.html                Side panel HTML entry point
-    vite.config.ts                Gmail-specific Vite config
+    vite.config.ts                Gmail-specific Vite config (fails the build if the content script's bundle imports or exports anything)
     src/
       background.ts               Service worker: port-based messaging, cache orchestration, Gmail navigation, settings reactivity
+      gmail-mute-button.ts        Content script on Gmail: Mute topic button in the conversation toolbar, outcome toast
+      topic-mute-service.ts       Service worker's end of the Mute topic button's messages
+      topic-mute.ts               Gmail half of a topic mute: find the groups.io topic, archive its inbox mail
+      groupsio-confirm.ts         groups.io half of a topic mute: answer the Mute Topic question in a background tab
       sidepanel.ts                Side panel shell: connection, tab switching, zoom, pin mode, display settings, cache reset, help
       search-tab.ts               Search tab: label tree, rendering, filtering, selection, scope, co-label counts
       summary-tab.ts              Summary tab shell: Deals/Reminders sub-tab bar, per-sub-tab counts, Undo button
@@ -80,7 +84,7 @@ packages/
       undo-stack.ts               Shared LIFO undo stack for Summary actions
       expiry.ts                   Expiry-date extractor for deal messages
       discount.ts                 Max-discount extractor for deal messages
-      gmail-api.ts                Gmail API client: OAuth2, label fetch, message search, scope-based parallel fetch
+      gmail-api.ts                Gmail API client: OAuth2, label fetch, message search, scope-based parallel fetch, thread read and label changes
       cache-db.ts                 IndexedDB storage: label indexes, fetch state, label coverage tracking, Summary records
       cache-manager.ts            Cache orchestrator: single-loop with configurable concurrency, push-based results, all-time per-label fetch, co-label counts via index intersection
       help.ts                     Gmail-specific help page renderer
@@ -112,12 +116,12 @@ The Gmail extension uses `chrome.identity.getAuthToken()` against an OAuth 2.0 C
 
 ### Gmail
 
-- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation
+- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation, Mute topic
 - [Storage layout](gmail/storage-layout) — chrome.storage.local, chrome.storage.session, IndexedDB, service worker in-memory state — where each piece of state lives and who reads/writes it
 
 ## Testing
 
-Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel tests opt into happy-dom per file.
+Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel, Mute topic button and groups.io confirm tests opt into happy-dom per file.
 
 ```
 npm test                        # Run all tests

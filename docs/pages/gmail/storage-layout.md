@@ -57,7 +57,7 @@ Survives SW idle shutdown (~30s), cleared on browser close. Global. Used only fo
 
 ## IndexedDB (meta store)
 
-Persistent across browser restarts. Shared between SW and extension pages (same origin). Managed by the cache manager via `cache-db.ts`.
+Persistent across browser restarts. Shared between SW and extension pages (same origin). Managed by the cache manager via `cache-db.ts`. Two other writers patch `labelIdx:*` through `cache-db.ts` after changing labels in Gmail: the Summary sub-views remove the messages they archive or delete from their labels' indexes and add them back on undo, and the Mute topic archive in the service worker removes the messages it archives from `labelIdx:INBOX`.
 
 | Key | Type | Description |
 |-----|------|-------------|

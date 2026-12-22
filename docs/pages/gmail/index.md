@@ -47,6 +47,7 @@ When you select a parent label, its children are included by default — so sele
 - **Multi-account**: detects Gmail account path (`/mail/u/0/`, `/mail/u/1/`, …) and maintains a separate cache per account
 - **Return to inbox**: optionally navigates Gmail back to Inbox when the side panel closes
 - **Summary tab**: curated views of labelled messages — **Deals** (messages with both `ads/deal` and `pending`, with auto-extracted max discount and expiry date columns, sorted by expiry) and **Reminders** (messages with the `remind` label, grouped by subject; single-message rows open that message, grouped rows open a Gmail search of the group)
+- **Mute topic**: a button in Gmail's toolbar above a groups.io conversation archives the topic's mail in the inbox and mutes the topic on groups.io, answering groups.io's question in a background tab; groups.io access is asked for at the first click
 
 ### Standard features
 
