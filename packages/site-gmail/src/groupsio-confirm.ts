@@ -126,17 +126,16 @@ function listsTopic(page: MutedTopicsPage, topicId: string): boolean {
 export async function muteOnGroupsIo(muteLink: string, subject: string, permission: Promise<boolean>): Promise<ConfirmOutcome> {
   const topicId = muteLink.match(/\/mt\/(\d+)\//)?.[1];
   if (!topicId) return { kind: "unexpected", reason: `the link ${muteLink} isn't a groups.io mute link`, tabId: null };
-  if (!(await permission)) {
-    const tab = await chrome.tabs.create({ url: muteLink, active: false });
-    if (tab.id === undefined) return { kind: "unexpected", reason: "Chrome opened no tab", tabId: null };
-    return { kind: "declined", tabId: tab.id };
-  }
+  // The tab opens before the permission answer is read, whether or not Chrome is still asking: the
+  // watcher counts its loads from creation and needs no host permission, and a declined permission
+  // keeps the tab for the user.
   const watcher = new LoadWatcher();
   let tabId: number | undefined;
   try {
     const tab = await chrome.tabs.create({ url: muteLink, active: false });
     tabId = tab.id;
     if (tabId === undefined) return { kind: "unexpected", reason: "Chrome opened no tab", tabId: null };
+    if (!(await permission)) return { kind: "declined", tabId };
     if (!(await watcher.waitBeyond(tabId, 0))) return leaveOpen(tabId, "the page didn't finish loading");
     const loaded = await chrome.tabs.get(tabId);
     if (loaded.url && new URL(loaded.url).pathname.startsWith("/login")) return { kind: "login", tabId };

@@ -76,7 +76,12 @@ export class FakeGmail {
       return new Response(null, { status: 204 });
     }
     const thread = path.match(/^\/threads\/([^/]+)$/);
-    if (thread) return json({ id: thread[1], messages: [...this.messages.values()].filter((m) => m.threadId === thread[1]).sort((a, b) => a.date - b.date).map((m) => this.full(m)) });
+    if (thread) {
+      // Gmail answers 404 for a thread its mailbox doesn't hold, such as one from another account's tab.
+      const messages = [...this.messages.values()].filter((m) => m.threadId === thread[1]).sort((a, b) => a.date - b.date);
+      if (messages.length === 0) return new Response("{}", { status: 404, statusText: "Not Found" });
+      return json({ id: thread[1], messages: messages.map((m) => this.full(m)) });
+    }
     const message = path.match(/^\/messages\/([^/]+)$/);
     if (message) {
       const m = this.messages.get(decodeURIComponent(message[1]));

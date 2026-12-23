@@ -92,6 +92,14 @@ describe("muteOnGroupsIo", () => {
     expect(broughtToFront()).toBe(false);
   });
 
+  it("answers a question whose topic title opens with its own bracket, and only for the subject that keeps it", async () => {
+    linkAnswer = { url: MUTE_LINK, body: QUESTION_BODY.replace("<b>1830 brown zone price</b>", "<b>[1846] Rules question</b>") };
+    expect(await muteOnGroupsIo(MUTE_LINK, "Rules question", Promise.resolve(true))).toEqual({ kind: "unexpected", reason: 'the page asks about the topic "[1846] Rules question"', tabId: TAB_ID });
+    expect(submitted).toEqual([]);
+    expect(await muteOnGroupsIo(MUTE_LINK, "[1846] Rules question", Promise.resolve(true))).toEqual({ kind: "muted", notice: "The topic has already been muted." });
+    expect(submitted).toEqual(["/mt/100000001 doit=yes"]);
+  });
+
   it("does not answer a page without the Mute Topic question", async () => {
     linkAnswer = { url: MUTE_LINK, body: '<div class="card"><div class="card-body">Some other groups.io page.</div></div>' };
     const outcome = await muteOnGroupsIo(MUTE_LINK, "1830 brown zone price", Promise.resolve(true));

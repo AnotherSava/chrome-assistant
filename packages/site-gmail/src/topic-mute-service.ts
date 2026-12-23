@@ -1,4 +1,5 @@
 import { errorText } from "@core/error-display.js";
+import { GmailApiError } from "./gmail-api.js";
 import { archiveTopic, inspectConversation, type GroupsIoTopic } from "./topic-mute.js";
 import { GROUPS_IO_ORIGIN, muteOnGroupsIo, showGroupsIoTab, type ConfirmOutcome } from "./groupsio-confirm.js";
 
@@ -29,6 +30,9 @@ async function inspect(threadId: string): Promise<InspectReply> {
   try {
     return { ok: true, topic: await inspectConversation(threadId) };
   } catch (err) {
+    // The token is the Chrome profile's account, but the content script runs in every Gmail tab.
+    // A thread the token's mailbox doesn't hold is one shown in another account's tab: no button there.
+    if (err instanceof GmailApiError && err.status === 404) return { ok: true, topic: null };
     return { ok: false, error: errorText(err) };
   }
 }

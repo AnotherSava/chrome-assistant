@@ -100,6 +100,20 @@ describe("archiveTopic", () => {
     expect(gmail.inInbox()).toEqual(["c1"]);
   });
 
+  it("strips only the group tag, keeping a bracket of the topic's own title in the subject and the match", async () => {
+    gmail = new FakeGmail([
+      { id: "a1", threadId: "t1", labelIds: ["INBOX"], date: 1, subject: "[18xx] [1846] Rules question", listId: LIST_ID, plain: FOOTER_PLAIN },
+      { id: "b1", threadId: "t2", labelIds: ["INBOX"], date: 2, subject: "Re: [18xx] Re: [18xx] [1846] Rules question", listId: LIST_ID },
+      { id: "c1", threadId: "t3", labelIds: ["INBOX"], date: 3, subject: "[18xx] [1830] Rules question", listId: LIST_ID },
+      { id: "c2", threadId: "t4", labelIds: ["INBOX"], date: 4, subject: "[18xx] Rules question", listId: LIST_ID },
+    ]);
+    vi.stubGlobal("fetch", gmail.fetch);
+    const topic = (await inspectConversation("t1"))!;
+    expect(topic.subject).toBe("[1846] Rules question");
+    expect(await archiveTopic(topic)).toBe(2);
+    expect(gmail.inInbox()).toEqual(["c1", "c2"]);
+  });
+
   it("throws when Gmail refuses the change, archiving nothing", async () => {
     gmail.failingPaths.push(/^\/messages\/batchModify$/);
     await expect(archiveTopic((await inspectConversation("t1"))!)).rejects.toThrow("Gmail API 500");

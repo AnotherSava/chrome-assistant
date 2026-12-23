@@ -58,6 +58,10 @@ describe("handleTopicMuteMessage", () => {
     expect(permissionsRequest).not.toHaveBeenCalled();
   });
 
+  it("answers no topic for a thread the token's mailbox doesn't hold, as in another account's Gmail tab", async () => {
+    expect(await ask({ type: "inspectGroupsIoTopic", threadId: "t-other-account" })).toEqual({ ok: true, topic: null });
+  });
+
   it("answers a failed inspection with Gmail's error", async () => {
     gmail.failingPaths.push(/^\/threads\//);
     expect(await ask({ type: "inspectGroupsIoTopic", threadId: "t1" })).toEqual({ ok: false, error: "Gmail API 500: Internal Server Error" });

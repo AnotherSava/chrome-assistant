@@ -24,20 +24,27 @@ function listKey(header: string): string {
   return (bracketed ? bracketed[1] : header).trim().toLowerCase();
 }
 
-/** Strip any run of `Re:` (also `Re[2]:`), `Fwd:`, `Fw:` and `[group tag]` prefixes, then collapse whitespace. */
+/**
+ * Strip any run of `Re:` (also `Re[2]:`), `Fwd:` and `Fw:` prefixes and the group tag, then collapse whitespace.
+ * The group tag is the first leading `[..]`; it is stripped again wherever it recurs among the prefixes, and any
+ * other bracket belongs to the topic's own title ("[18xx] [1846] Rules" keeps "[1846] Rules"). The tag is told
+ * by position, since a group owner can set it to anything, not only the List-Id's name. A group with no tag and
+ * a title that opens with a bracket therefore loses that bracket.
+ */
 function stripSubject(subject: string): string {
   let s = subject.replace(/\s+/g, " ").trim();
+  let tag: string | null = null;
   let previous: string;
   do {
     previous = s;
-    s = s.replace(/^(re(\[\d+\])?|fwd?)\s*:\s*/i, "").replace(/^\[[^\]]*\]\s*/, "");
+    s = s.replace(/^(re(\[\d+\])?|fwd?)\s*:\s*/i, "");
+    const bracket = s.match(/^(\[[^\]]*\])\s*/);
+    if (bracket && (tag === null || bracket[1].toLowerCase() === tag)) {
+      tag = bracket[1].toLowerCase();
+      s = s.slice(bracket[0].length);
+    }
   } while (s !== previous);
   return s;
-}
-
-/** The key two subjects of one topic share: stripped and case-folded. */
-function subjectKey(subject: string): string {
-  return stripSubject(subject).toLowerCase();
 }
 
 /** The groups.io topic of a conversation, from its newest message that carries a mute link and a List-Id; null when none does. */
@@ -56,14 +63,15 @@ export async function inspectConversation(threadId: string): Promise<GroupsIoTop
 /** Remove INBOX from the conversation and from every inbox message with the topic's List-Id and subject. Leaves every other label, UNREAD included. Returns how many messages it archived. */
 export async function archiveTopic(topic: GroupsIoTopic): Promise<number> {
   const ids = new Set(topic.threadInboxIds);
-  const key = subjectKey(topic.subject);
+  // topic.subject is stripped already; stripping it again would take the title's own bracket for a tag.
+  const key = topic.subject.toLowerCase();
   if (key !== "") {
     // Gmail's subject: search narrows the candidates; the headers decide, since the search
     // matches words, not the whole subject, and knows nothing of the List-Id.
     const candidates = (await searchLabelMessageIds("INBOX", `subject:"${topic.subject.replace(/"/g, "")}"`)).filter((id) => !ids.has(id));
     const headers = await fetchMessagesListHeaders(candidates);
     for (const h of headers) {
-      if (listKey(h.listId) === topic.listKey && subjectKey(h.subject) === key) ids.add(h.id);
+      if (listKey(h.listId) === topic.listKey && stripSubject(h.subject).toLowerCase() === key) ids.add(h.id);
     }
   }
   const archived = [...ids];

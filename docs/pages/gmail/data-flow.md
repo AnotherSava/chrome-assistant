@@ -52,7 +52,7 @@ The Mute topic button sends one-off messages with `chrome.runtime.sendMessage`, 
 
 | Message | Purpose |
 |---------|---------|
-| `inspectGroupsIoTopic` | Carries `{ threadId }`. Sent once the open conversation shows a groups.io mute link. The service worker reads the thread and answers `{ ok: true, topic }`, where `topic` is null when no message carries both a mute link and a List-Id, or `{ ok: false, error }`. |
+| `inspectGroupsIoTopic` | Carries `{ threadId }`. Sent once the open conversation shows a groups.io mute link. The service worker reads the thread and answers `{ ok: true, topic }`, where `topic` is null when no message carries both a mute link and a List-Id or when Gmail answers 404 for the thread (a conversation in a tab of another account than the token's), or `{ ok: false, error }` on any other failure. |
 | `muteGroupsIoTopic` | Carries `{ threadId }`, sent in the button's click handler. The service worker starts `chrome.permissions.request` for groups.io in the listener's synchronous turn, since Chrome hands the click's user gesture to that turn only. It then re-reads the thread, archives the topic and mutes it on groups.io, answering `{ ok: true, subject, archived, outcome }` or `{ ok: false, error, archived }`. |
 | `showGroupsIoTab` | Carries `{ tabId }`, from the toast's "Show groups.io tab" action. Brings the groups.io tab a mute left open, and its window, to the front. |
 
