@@ -207,3 +207,38 @@ describe("fetchScopedMessageIdsPage", () => {
   });
 });
 
+
+describe("an expired token", () => {
+  type Sent = { url: string; method: string; authorization: string; contentType: string | undefined; body: unknown };
+  let sent: Sent[];
+  let removeCachedAuthToken: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    sent = [];
+    removeCachedAuthToken = vi.fn(async () => {});
+    vi.stubGlobal("chrome", { identity: { getAuthToken: vi.fn().mockResolvedValueOnce({ token: "stale" }).mockResolvedValue({ token: "fresh" }), removeCachedAuthToken } });
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      const headers = init.headers as Record<string, string>;
+      sent.push({ url, method: init.method ?? "GET", authorization: headers.Authorization, contentType: headers["Content-Type"], body: init.body });
+      if (headers.Authorization === "Bearer stale") return { ok: false, status: 401, statusText: "Unauthorized" };
+      return { ok: true, status: 200, json: async () => ({ messages: [{ id: "m1" }] }) };
+    }));
+  });
+
+  it("is dropped and a read is sent again with a fresh one", async () => {
+    const { fetchLabelMessageIdsPage } = await import("../src/gmail-api.js");
+    expect((await fetchLabelMessageIdsPage("INBOX")).ids).toEqual(["m1"]);
+    expect(removeCachedAuthToken).toHaveBeenCalledWith({ token: "stale" });
+    expect(sent.map((s) => s.authorization)).toEqual(["Bearer stale", "Bearer fresh"]);
+    expect(sent[1].url).toBe(sent[0].url);
+  });
+
+  it("is dropped and a change is sent again with a fresh one, method and body unchanged", async () => {
+    const { modifyMessageLabels } = await import("../src/gmail-api.js");
+    await modifyMessageLabels(["m1"], [], ["INBOX"]);
+    expect(sent.map((s) => s.authorization)).toEqual(["Bearer stale", "Bearer fresh"]);
+    expect(sent[1]).toEqual({ ...sent[0], authorization: "Bearer fresh" });
+    expect(sent[1].method).toBe("POST");
+    expect(sent[1].contentType).toBe("application/json");
+  });
+});

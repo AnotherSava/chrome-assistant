@@ -31,28 +31,22 @@ async function refreshToken(staleToken: string): Promise<string> {
   return refreshPromise;
 }
 
-async function gmailFetch<T>(path: string, token: string): Promise<T> {
-  const response = await fetch(`${GMAIL_BASE}${path}`, { headers: { Authorization: `Bearer ${token}` } });
-  if (response.status === 401) {
-    const newToken = await refreshToken(token);
-    const retry = await fetch(`${GMAIL_BASE}${path}`, { headers: { Authorization: `Bearer ${newToken}` } });
-    if (!retry.ok) throw new GmailApiError(retry);
-    return retry.json() as Promise<T>;
-  }
+/** Send a Gmail API request, once more with a fresh token when the first is rejected as expired; throws GmailApiError on an error status. */
+async function gmailRequest(path: string, token: string, init: RequestInit = {}): Promise<Response> {
+  const send = (bearer: string): Promise<Response> => fetch(`${GMAIL_BASE}${path}`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${bearer}` } });
+  let response = await send(token);
+  if (response.status === 401) response = await send(await refreshToken(token));
   if (!response.ok) throw new GmailApiError(response);
+  return response;
+}
+
+async function gmailFetch<T>(path: string, token: string): Promise<T> {
+  const response = await gmailRequest(path, token);
   return response.json() as Promise<T>;
 }
 
 async function gmailPost(path: string, body: unknown): Promise<void> {
-  const token = await getAuthToken();
-  const init: RequestInit = { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  let response = await fetch(`${GMAIL_BASE}${path}`, init);
-  if (response.status === 401) {
-    const newToken = await refreshToken(token);
-    const retryInit: RequestInit = { ...init, headers: { Authorization: `Bearer ${newToken}`, "Content-Type": "application/json" } };
-    response = await fetch(`${GMAIL_BASE}${path}`, retryInit);
-  }
-  if (!response.ok) throw new GmailApiError(response);
+  await gmailRequest(path, await getAuthToken(), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }
 
 interface LabelsResponse {
