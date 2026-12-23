@@ -39,7 +39,7 @@ export function renderHelp(): string {
   <div class="help-section">
     <div class="help-section-title">On the Gmail page</div>
     <div class="help-sections-grid">
-      <div class="help-grid-item"><span class="help-grid-label">Mute topic</span><span> A button in Gmail's toolbar above a groups.io conversation. It archives the topic's mail in your inbox and mutes the topic on groups.io, answering groups.io's question in a background tab. groups.io access is asked for at the first click.</span></div>
+      <div class="help-grid-item"><span class="help-grid-label">Mute topic</span><span> A button in Gmail's toolbar above a groups.io conversation. It archives the topic's mail in your inbox and mutes the topic on groups.io, answering groups.io's question in a background tab. groups.io access is asked for at the first click. It works only in the Gmail account the extension signed in with; a tab of another account shows no button.</span></div>
     </div>
   </div>
 
