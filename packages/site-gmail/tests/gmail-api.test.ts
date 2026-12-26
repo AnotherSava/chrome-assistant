@@ -207,7 +207,6 @@ describe("fetchScopedMessageIdsPage", () => {
   });
 });
 
-
 describe("an expired token", () => {
   type Sent = { url: string; method: string; authorization: string; contentType: string | undefined; body: unknown };
   let sent: Sent[];
