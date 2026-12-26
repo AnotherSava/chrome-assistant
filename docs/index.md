@@ -14,7 +14,7 @@ nav_order: 1
 
 ## [Gmail](pages/gmail)
 
-A side panel extension for Gmail that provides quick label-based filtering and navigation. Browse your labels in a multi-column layout, narrow by time scope, and jump to filtered views with one click. Dynamic label filtering (only shows labels that appear on matching messages) is powered by a progressive background cache.
+A side panel extension for Gmail that provides quick label-based filtering and navigation. Browse your labels in a multi-column layout, narrow by time scope, and jump to filtered views with one click. Dynamic label filtering (only shows labels that appear on matching messages) is powered by a progressive background cache. A Summary tab collects deals and reminders from your labels, and a Mute topic button in Gmail's toolbar archives a groups.io topic's mail and mutes the topic on groups.io.
 
 ![Another Assistant for Gmail](screenshots/main.png)
 
