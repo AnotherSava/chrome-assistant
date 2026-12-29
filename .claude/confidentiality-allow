@@ -1,0 +1,16 @@
+# Blocking privacy-scan findings accepted as false positives, one fingerprint per line (the scan prints each as
+# allow=<fingerprint>). A fingerprint covers one line's text, so an edited line needs a new one.
+#
+# The public address Google Calendar sends every user's notifications from, SENDER in subject-delete.ts. Delete same
+# subject recognizes the mail by it.
+85095936bdd3  # CLAUDE.md, the button's entry
+b19bcac1f8bd  # CLAUDE.md, the entry for subject-delete.ts
+e10cd702feaa  # docs/pages/gmail/data-flow.md, the component list
+e65a4aaf8944  # docs/pages/gmail/data-flow.md, the flow's first step
+0436f478b945  # gmail-delete-button.ts, SENDER_SELECTOR
+1129a4b02f12  # subject-delete.ts, SENDER
+870e16178ea6  # subject-delete.ts, the From header example
+10bc07dc4066  # tests/fixtures/gmail-conversation.ts, the calendar message
+7bc2edcbe4e1  # tests/subject-delete-service.test.ts, the From header
+92779f807fc8  # tests/subject-delete-service.test.ts, a look-alike display name with an example.com address
+046f4b7eb175  # tests/summary-reminders.test.ts, the From header
