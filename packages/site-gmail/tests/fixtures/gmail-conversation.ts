@@ -15,6 +15,9 @@ export const GROUPS_IO_MESSAGE = `<div class="adn ads" data-legacy-message-id="1
 
 export const PLAIN_MESSAGE = `<div class="adn ads" data-legacy-message-id="1a00000000000009"><div class="a3s">Lunch?</div></div>`;
 
+/** Not from the saved page: the sender markup (span.gD with an email attribute) is written from general knowledge of Gmail's page. */
+export const CALENDAR_MESSAGE = `<div class="adn ads" data-legacy-message-id="1a0000000000000a"><span class="gD" email="calendar-notification@google.com" name="Google Calendar">Google Calendar</span><div class="a3s">You have an upcoming event</div></div>`;
+
 /** The page with a conversation open: the inbox list Gmail keeps hidden underneath, then the toolbar, heading and messages. */
 export function conversationPage(threadId: string, ...messages: string[]): string {
   return `<div style="display:none"><div class="Cq aqL"><div gh="tm"></div></div></div><div role="main">${TOOLBAR}${heading(threadId)}${messages.join("")}</div>`;

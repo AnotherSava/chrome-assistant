@@ -26,10 +26,12 @@ You can clear all stored data at any time by clicking the refresh (↻) button i
 ## How the extension works
 
 - The Search tab uses the Gmail API to fetch your label list and the message IDs in each label for building the local cache. It reads no message content.
-- The Summary tab reads more of the messages carrying the labels it summarizes: the Subject, From and Date headers of Reminders messages, and the full content of Deals messages, whose body text is scanned for an expiry date and a maximum discount.
+- The Summary tab reads more of the messages carrying the labels it summarizes: the Subject and From headers and the date of Reminders messages, and the full content of Deals messages, whose body text is scanned for an expiry date and a maximum discount.
 - The Summary tab's archive and delete buttons change labels on the messages you act on: archive removes the `pending` (Deals) or `remind` (Reminders) label, and delete moves the message to Gmail's Trash, from which Gmail recovers it for 30 days. Undo reverses either change. The extension never deletes a message permanently.
 - The **Mute topic** button appears in Gmail's toolbar above an open conversation whose messages carry a groups.io "Mute This Topic" link. A content script on mail.google.com looks for that link and the conversation's thread ID on the Gmail page. Only when the link is there does the extension read that conversation in full through the Gmail API, to find the link and the messages' Subject and List-Id headers.
 - Clicking **Mute topic** reads the Subject and List-Id headers of inbox messages whose subject matches the topic's, then archives the conversation and every inbox message from the same groups.io list with the same subject, by removing the Inbox label. It leaves every other label alone, unread state included, and deletes nothing. It then presses Gmail's own Archive button so the open page shows the change, and mutes the topic on groups.io (see [Third-party services](#third-party-services)).
+- The **Delete same subject** button appears above an open conversation that has a message from Google Calendar's notification address. The content script looks for that sender on the Gmail page, and only then does the extension read the conversation's Subject and From headers and labels through the Gmail API.
+- Clicking **Delete same subject** searches all your mail for that sender's messages with the same subject, reads the Subject and From headers and labels of the results, and moves the conversation and every message whose subject matches apart from the event's date to Gmail's Trash. It then presses Gmail's own Delete button so the open page shows the change. Undo takes the messages back out of Trash.
 - All processing happens locally in your browser — label indexes, co-label counts and extracted Summary values are computed on your device and never sent anywhere.
 
 ## Permissions
@@ -44,14 +46,14 @@ You can clear all stored data at any time by clicking the refresh (↻) button i
 | `storage` | Persist extension state across service worker restarts |
 | `tabs` | Detect navigation between Gmail tabs and update side panel content; open, check and close the groups.io tab a mute uses |
 | `host_permissions` (mail.google.com) | Navigate the Gmail tab to filtered views when a label is selected |
-| Content script (mail.google.com) | Add the **Mute topic** button to Gmail's conversation toolbar and show what a click did |
+| Content script (mail.google.com) | Add the **Mute topic** and **Delete same subject** buttons to Gmail's conversation toolbar and show what a click did |
 | `optional_host_permissions` (groups.io) | Asked for at the first **Mute topic** click; lets the extension answer groups.io's Mute Topic question in its tab. If you decline, the question stays open in a groups.io tab for you to answer |
 
 ## OAuth2 scope
 
-The extension requests `gmail.modify`, which grants reading messages and changing their labels. The archive and delete actions on the Summary tab need it: a read-only scope cannot change labels or move a message to Trash. The scope does not allow permanent deletion.
+The extension requests `gmail.modify`, which grants reading messages and changing their labels. The archive and delete actions on the Summary tab and the toolbar buttons need it: a read-only scope cannot change labels or move a message to Trash. The scope does not allow permanent deletion.
 
-In practice, the extension calls these Gmail API endpoints: `labels.list` for the label list, `messages.list` for message IDs (including inbox messages matching a topic's subject for **Mute topic**), `messages.get` for the Summary tab's headers and Deals bodies and for the Subject and List-Id headers **Mute topic** compares, `threads.get` for the conversation **Mute topic** reads in full, and `messages.batchModify` for archive, delete and their undo. The scope would also permit composing and sending mail; the extension makes no such call, and it never reads attachments.
+In practice, the extension calls these Gmail API endpoints: `labels.list` for the label list, `messages.list` for message IDs (including inbox messages matching a topic's subject for **Mute topic**, and calendar notifications matching a subject for **Delete same subject**), `messages.get` for the Summary tab's headers and Deals bodies and for the Subject and List-Id headers **Mute topic** compares and the Subject and From headers **Delete same subject** compares, `threads.get` for the conversation **Mute topic** reads in full and **Delete same subject** reads the headers of, and `messages.batchModify` for archive, delete and their undo. The scope would also permit composing and sending mail; the extension makes no such call, and it never reads attachments.
 
 ## Third-party services
 

@@ -443,6 +443,12 @@ export function handleMessage(message: { type: string; requestId?: string; label
       return true;
     }
   }
+  if (message.type === "labelIndexChanged") {
+    // Clearing the key makes activate() rebuild the list from the index, now or when the tab is next shown.
+    lastRenderedLabelKey = null;
+    if (isActive) void activate();
+    return true;
+  }
   if (message.type === "fetchError") {
     // Don't bump renderGeneration: leave the in-flight activate's request alive so a later
     // recovery (orchestrator restart flushing the queued lookup) resolves it and re-renders.

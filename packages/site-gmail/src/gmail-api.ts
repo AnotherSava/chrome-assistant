@@ -18,6 +18,20 @@ export class GmailApiError extends Error {
   }
 }
 
+/**
+ * What a toolbar button's inspection found, or null when Gmail answered 404. The token is the Chrome profile's
+ * account, but the content script runs in every Gmail tab: a thread the token's mailbox doesn't hold is one shown
+ * in another account's tab, and no button belongs there.
+ */
+export async function nullIfNotInMailbox<T>(inspection: Promise<T | null>): Promise<T | null> {
+  try {
+    return await inspection;
+  } catch (err) {
+    if (err instanceof GmailApiError && err.status === 404) return null;
+    throw err;
+  }
+}
+
 let refreshPromise: Promise<string> | null = null;
 
 async function refreshToken(staleToken: string): Promise<string> {
@@ -89,17 +103,13 @@ export interface PageResult {
   nextPageToken: string | null;
 }
 
-/** Fetch one page of message IDs for a label, narrowed by an optional date range and search query. Returns IDs and the next page token (null if no more pages). */
-export async function fetchLabelMessageIdsPage(labelId: string, pageToken?: string, scopeDate?: string, beforeDate?: string, query?: string): Promise<PageResult> {
+/** Fetch one page of message IDs for a label (null: all mail but Trash and Spam), narrowed by an optional date range and search query. Returns IDs and the next page token (null if no more pages). */
+export async function fetchLabelMessageIdsPage(labelId: string | null, pageToken?: string, scopeDate?: string, beforeDate?: string, query?: string): Promise<PageResult> {
   const token = await getAuthToken();
   const qParts: string[] = [];
-  let path: string;
-  if (labelId === "NONE") {
-    qParts.push("has:nouserlabels");
-    path = `/messages?maxResults=500`;
-  } else {
-    path = `/messages?maxResults=500&labelIds=${encodeURIComponent(labelId)}`;
-  }
+  let path = "/messages?maxResults=500";
+  if (labelId === "NONE") qParts.push("has:nouserlabels");
+  else if (labelId !== null) path += `&labelIds=${encodeURIComponent(labelId)}`;
   if (scopeDate) qParts.push(`after:${scopeDate}`);
   if (beforeDate) qParts.push(`before:${beforeDate}`);
   if (query) qParts.push(query);
@@ -111,13 +121,7 @@ export async function fetchLabelMessageIdsPage(labelId: string, pageToken?: stri
 
 /** Fetch one page of message IDs matching a date range (q=after:DATE [before:DATE]). Returns IDs and the next page token (null if no more pages). */
 export async function fetchScopedMessageIdsPage(scopeDate: string, pageToken?: string, beforeDate?: string): Promise<PageResult> {
-  const token = await getAuthToken();
-  let q = `after:${scopeDate}`;
-  if (beforeDate) q += ` before:${beforeDate}`;
-  let path = `/messages?maxResults=500&q=${encodeURIComponent(q)}`;
-  if (pageToken) path += `&pageToken=${encodeURIComponent(pageToken)}`;
-  const data = await gmailFetch<MessagesListResponse>(path, token);
-  return { ids: (data.messages ?? []).map(m => m.id), nextPageToken: data.nextPageToken ?? null };
+  return fetchLabelMessageIdsPage(null, pageToken, scopeDate, beforeDate);
 }
 
 /** Format a label name for use in a Gmail search query. */
@@ -125,7 +129,7 @@ export function formatLabelForQuery(labelName: string): string {
   return `"${labelName.replace(/"/g, "").replace(/[/ ]/g, "-").toLowerCase()}"`;
 }
 
-export interface MessageMetadata { id: string; threadId: string; subject: string; from: string; date: number }
+export interface MessageMetadata { id: string; threadId: string; labelIds: string[]; subject: string; from: string; date: number }
 export interface MessageFull extends MessageMetadata { body: string }
 
 interface MessagePart {
@@ -189,16 +193,21 @@ function extractBodyText(payload: MessagePart | undefined): string {
   return "";
 }
 
+/** Asks for a message or thread without bodies, with the headers messageMetadata reads. */
+const METADATA_QUERY = "format=metadata&metadataHeaders=Subject&metadataHeaders=From";
+
+function messageMetadata(m: MessageGetResponse): MessageMetadata {
+  return { id: m.id, threadId: m.threadId ?? m.id, labelIds: m.labelIds ?? [], subject: parseHeader(m.payload?.headers, "Subject"), from: parseHeader(m.payload?.headers, "From"), date: internalDateMs(m) };
+}
+
 async function fetchOneMessageMetadata(id: string, token: string): Promise<MessageMetadata> {
-  const path = `/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`;
-  const data = await gmailFetch<MessageGetResponse>(path, token);
-  return { id: data.id, threadId: data.threadId ?? data.id, subject: parseHeader(data.payload?.headers, "Subject"), from: parseHeader(data.payload?.headers, "From"), date: internalDateMs(data) };
+  return messageMetadata(await gmailFetch<MessageGetResponse>(`/messages/${encodeURIComponent(id)}?${METADATA_QUERY}`, token));
 }
 
 async function fetchOneMessageFull(id: string, token: string): Promise<MessageFull> {
   const path = `/messages/${encodeURIComponent(id)}?format=full`;
   const data = await gmailFetch<MessageGetResponse>(path, token);
-  return { id: data.id, threadId: data.threadId ?? data.id, subject: parseHeader(data.payload?.headers, "Subject"), from: parseHeader(data.payload?.headers, "From"), date: internalDateMs(data), body: extractBodyText(data.payload) };
+  return { ...messageMetadata(data), body: extractBodyText(data.payload) };
 }
 
 async function fetchMessagesConcurrent<T>(ids: string[], concurrency: number, fetchOne: (id: string, token: string) => Promise<T>, onProgress?: (done: number, total: number) => void): Promise<T[]> {
@@ -224,9 +233,15 @@ async function fetchMessagesConcurrent<T>(ids: string[], concurrency: number, fe
   return results;
 }
 
-/** Fetch metadata (subject, from, date) for many messages. */
+/** Fetch metadata (labels, subject, from, date) for many messages. */
 export async function fetchMessagesMetadata(ids: string[], concurrency: number = 10, onProgress?: (done: number, total: number) => void): Promise<MessageMetadata[]> {
   return fetchMessagesConcurrent(ids, concurrency, fetchOneMessageMetadata, onProgress);
+}
+
+/** Fetch metadata for every message of a thread. */
+export async function fetchThreadMetadata(threadId: string): Promise<MessageMetadata[]> {
+  const data = await gmailFetch<{ messages?: MessageGetResponse[] }>(`/threads/${encodeURIComponent(threadId)}?${METADATA_QUERY}`, await getAuthToken());
+  return (data.messages ?? []).map(messageMetadata);
 }
 
 /** Fetch full messages (metadata + decoded body text) for many messages. */
@@ -251,8 +266,8 @@ export async function fetchThreadMessages(threadId: string): Promise<ThreadMessa
   return (data.messages ?? []).map((m) => ({ id: m.id, labelIds: m.labelIds ?? [], date: internalDateMs(m), subject: parseHeader(m.payload?.headers, "Subject"), listId: parseHeader(m.payload?.headers, "List-Id"), bodies: collectTextBodies(m.payload, []) }));
 }
 
-/** IDs of every message in a label that matches a search query, all pages. */
-export async function searchLabelMessageIds(labelId: string, query: string): Promise<string[]> {
+/** IDs of every message in a label (null: all mail but Trash and Spam) that matches a search query, all pages. */
+export async function searchLabelMessageIds(labelId: string | null, query: string): Promise<string[]> {
   const ids: string[] = [];
   let pageToken: string | undefined;
   do {

@@ -120,13 +120,15 @@ export async function deleteSummaryRecords(storeName: string, ids: string[]): Pr
   });
 }
 
-export async function removeFromLabelIndex(labelId: string, idsToRemove: string[]): Promise<void> {
-  if (idsToRemove.length === 0) return;
+/** Drop messages from a label's cached index; returns the ones that were in it. */
+export async function removeFromLabelIndex(labelId: string, idsToRemove: string[]): Promise<string[]> {
+  if (idsToRemove.length === 0) return [];
   const existing = await getMeta<string[]>(`labelIdx:${labelId}`);
-  if (!existing) return;
+  if (!existing) return [];
   const removeSet = new Set(idsToRemove);
   const filtered = existing.filter((id) => !removeSet.has(id));
   if (filtered.length !== existing.length) await setMeta(`labelIdx:${labelId}`, filtered);
+  return existing.filter((id) => removeSet.has(id));
 }
 
 export async function addToLabelIndex(labelId: string, idsToAdd: string[]): Promise<void> {

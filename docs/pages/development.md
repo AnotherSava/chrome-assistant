@@ -67,12 +67,17 @@ packages/
       sidepanel.css               shared side panel styles (dark theme, top bar, labels, help, zoom)
     tests/                        unit tests for core modules
   site-gmail/
-    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID, Mute topic content script, optional groups.io host permission)
+    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID, Gmail toolbar content script, optional groups.io host permission)
     sidepanel.html                Side panel HTML entry point
     vite.config.ts                Gmail-specific Vite config (fails the build if the content script's bundle imports or exports anything)
     src/
       background.ts               Service worker: port-based messaging, cache orchestration, Gmail navigation, settings reactivity
-      gmail-mute-button.ts        Content script on Gmail: Mute topic button in the conversation toolbar, outcome toast
+      gmail-toolbar.ts            Content script on Gmail: entry point importing the toolbar buttons
+      gmail-page.ts               Shared by the toolbar buttons: open conversation, toolbar placement, toast, messaging
+      gmail-mute-button.ts        Mute topic button and its outcome toast
+      gmail-delete-button.ts      Delete same subject button and its toast with Undo
+      subject-delete-service.ts   Service worker's end of the Delete same subject button's messages
+      subject-delete.ts           Find a calendar notification's same-subject mail, trash it, restore it
       topic-mute-service.ts       Service worker's end of the Mute topic button's messages
       topic-mute.ts               Gmail half of a topic mute: find the groups.io topic, archive its inbox mail
       groupsio-confirm.ts         groups.io half of a topic mute: answer the Mute Topic question in a background tab
@@ -116,12 +121,12 @@ The Gmail extension uses `chrome.identity.getAuthToken()` against an OAuth 2.0 C
 
 ### Gmail
 
-- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation, Mute topic
+- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation, Mute topic, Delete same subject
 - [Storage layout](gmail/storage-layout) — chrome.storage.local, chrome.storage.session, IndexedDB, service worker in-memory state — where each piece of state lives and who reads/writes it
 
 ## Testing
 
-Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel, Mute topic button and groups.io confirm tests opt into happy-dom per file.
+Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel, toolbar button and groups.io confirm tests opt into happy-dom per file.
 
 ```
 npm test                        # Run all tests

@@ -14,8 +14,11 @@ nav_order: 1
 - **Cache Manager** (`cache-manager.ts`) — Data layer. Fetches and indexes Gmail messages, resolves label descendants, pushes results via callback when data is available.
 - **Gmail API** (`gmail-api.ts`) — Network layer. OAuth2 auth, label fetch, per-page message ID fetch with configurable concurrency, scope-based message search with parallel segments, search query building.
 - **Cache DB** (`cache-db.ts`) — IndexedDB persistence. Meta store for label indexes (`labelIdx:*`) and fetch state, plus the `summary-deals` and `summary-reminders` stores holding the Summary tab's extracted per-message records. No per-message label data — co-labels computed via index intersection.
-- **Mute topic button** (`gmail-mute-button.ts`) — Content script on Gmail. Puts a Mute topic button in Gmail's conversation toolbar when the open conversation carries a groups.io mute link, and shows the outcome in a toast. Chrome loads it as a classic script, so it imports types only; `vite.config.ts` fails the build otherwise.
-- **Topic mute service** (`topic-mute-service.ts`) — The service worker's end of the button's requests, which the content script cannot serve itself: it has no Gmail API token and no `chrome.permissions`.
+- **Gmail toolbar** (`gmail-toolbar.ts`) — Content script on Gmail, made of the two buttons below and `gmail-page.ts`, which finds the open conversation, keeps a button on its toolbar and shows the toast. Chrome loads it as a classic script, so its bundle must import nothing; `vite.config.ts` fails the build otherwise.
+- **Mute topic button** (`gmail-mute-button.ts`) — Shown when the open conversation carries a groups.io mute link.
+- **Delete same subject button** (`gmail-delete-button.ts`) — Shown when the open conversation has a message from `calendar-notification@google.com`.
+- **Subject delete** (`subject-delete-service.ts`, `subject-delete.ts`) — The service worker's end of Delete same subject. Finds the sender's messages whose subject matches up to the last ` @ `, where the event's date starts, moves them to Trash, and restores them.
+- **Topic mute service** (`topic-mute-service.ts`) — The service worker's end of the Mute topic button's requests, which the content script cannot serve itself: it has no Gmail API token and no `chrome.permissions`.
 - **Topic mute** (`topic-mute.ts`) — Gmail half of a mute. Finds the conversation's groups.io topic and archives the topic's inbox mail by removing INBOX only.
 - **groups.io confirm** (`groupsio-confirm.ts`) — groups.io half of a mute. Answers the topic's Mute Topic question in a background tab and counts the mute as done only when groups.io's Muted Topics page then lists the topic.
 
@@ -45,16 +48,20 @@ nav_order: 1
 | `userNavigated` | User navigated Gmail to a different list view (not caused by the extension) |
 | `labelMessageIds` | Reply to `getLabelMessageIds`. Carries `{ requestId, labelId, ids }` where `labelId` is the resolved label ID (`null` if the name matches no label) and `ids` are its cached message IDs. |
 | `gmailHashChanged` | Gmail tab URL changed (or sidepanel just connected). Carries `{ hash, isListView }` — the decoded hash and whether it is a list view. Summary tab uses this to keep the clicked row highlighted until Gmail navigates away to a list view. |
+| `labelIndexChanged` | Delete same subject or its Undo changed the cached label indexes. Broadcast to every connected sidepanel; the Reminders list reloads from its index. |
 
 ## Message Types (Gmail content script → service worker)
 
-The Mute topic button sends one-off messages with `chrome.runtime.sendMessage`, outside the sidepanel port; the service worker answers each through `sendResponse`.
+The toolbar buttons send one-off messages with `chrome.runtime.sendMessage`, outside the sidepanel port; the service worker answers each through `sendResponse`.
 
 | Message | Purpose |
 |---------|---------|
 | `inspectGroupsIoTopic` | Carries `{ threadId }`. Sent once the open conversation shows a groups.io mute link. The service worker reads the thread and answers `{ ok: true, topic }`, where `topic` is null when no message carries both a mute link and a List-Id or when Gmail answers 404 for the thread (a conversation in a tab of another account than the token's), or `{ ok: false, error }` on any other failure. |
 | `muteGroupsIoTopic` | Carries `{ threadId }`, sent in the button's click handler. The service worker starts `chrome.permissions.request` for groups.io in the listener's synchronous turn, since Chrome hands the click's user gesture to that turn only. It then re-reads the thread, archives the topic and mutes it on groups.io, answering `{ ok: true, subject, archived, outcome }` or `{ ok: false, error, archived }`. |
 | `showGroupsIoTab` | Carries `{ tabId }`, from the toast's "Show groups.io tab" action. Brings the groups.io tab a mute left open, and its window, to the front. |
+| `inspectSameSubject` | Carries `{ threadId }`. Sent once the open conversation shows a message from the calendar notification sender. Answers `{ ok: true, found }`, where `found` is `{ subject }` or null (no such message outside Trash and Spam, or a 404 for another account's thread), or `{ ok: false, error }`. |
+| `trashSameSubject` | Carries `{ threadId }`, from the button's click. Moves the conversation and the matching messages to Trash and answers `{ ok: true, trashed }`, which holds what a restore needs, or `{ ok: false, error }`. |
+| `restoreSameSubject` | Carries `{ trashed }`, from the toast's Undo. Answers `{ ok: true }` or `{ ok: false, error }`. |
 
 ## Key Flows
 
@@ -167,3 +174,11 @@ The side panel takes no part in this flow: the content script on the Gmail page 
 4. `topic-mute.ts` removes INBOX from the conversation and from inbox messages with the topic's List-Id and stripped subject, and drops them from `labelIdx:INBOX`
 5. `groupsio-confirm.ts` opens the mute link in a background tab. With the permission granted it answers Yes, and closes the tab only when the Muted Topics page that follows lists the topic. Without the permission, or on any page it does not recognize, the tab stays open and its ID comes back in the outcome
 6. Once the archive has gone through, the content script presses Gmail's own Archive so the open page shows the change, and reports the outcome in a toast
+
+### Delete Same Subject
+
+1. Once an open conversation shows a message from `calendar-notification@google.com`, the content script sends `inspectSameSubject`, and puts the button on the toolbar when the answer holds a subject
+2. On a click it sends `trashSameSubject`; `subject-delete.ts` re-reads the thread, searches all mail for the sender and subject, and compares the headers of the results, since the search also finds longer subjects
+3. The conversation and the matches get the TRASH label and leave every `labelIdx:*` that held them, and the service worker sends `labelIndexChanged` to open side panels
+4. The content script presses Gmail's own Delete so the open page shows the change, and shows a toast with Undo
+5. Undo sends `restoreSameSubject` with the message IDs, the ones that were in the inbox, and the index entries that were dropped; once they are back, the service worker sends `labelIndexChanged` again

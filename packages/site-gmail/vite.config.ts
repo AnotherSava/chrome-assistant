@@ -21,7 +21,7 @@ function classicScript(entryName: string): Plugin {
 
 export default defineConfig({
   ...base,
-  plugins: [...(base.plugins ?? []), classicScript("gmail-mute-button")],
+  plugins: [...(base.plugins ?? []), classicScript("gmail-toolbar")],
   build: {
     ...base.build,
     rollupOptions: {
@@ -29,7 +29,7 @@ export default defineConfig({
       input: {
         background: resolve(siteDir, "src/background.ts"),
         sidepanel: resolve(siteDir, "sidepanel.html"),
-        "gmail-mute-button": resolve(siteDir, "src/gmail-mute-button.ts"),
+        "gmail-toolbar": resolve(siteDir, "src/gmail-toolbar.ts"),
       },
     },
   },

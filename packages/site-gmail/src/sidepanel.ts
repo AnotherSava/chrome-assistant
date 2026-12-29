@@ -363,6 +363,8 @@ export function handleMessage(message: { type: string; labels?: GmailLabel[]; ac
     if (!isShowingHelp()) showHelp();
   } else if (message.type === "labelMessageIds") {
     summaryTab.handleMessage(message as { type: string; requestId?: string; labelId?: string | null; ids?: string[] });
+  } else if (message.type === "labelIndexChanged") {
+    summaryTab.handleMessage(message);
   } else if (message.type === "gmailHashChanged") {
     summaryTab.setGmailHash(message.hash ?? "", message.isListView ?? true);
   } else if (message.type === "fetchError") {

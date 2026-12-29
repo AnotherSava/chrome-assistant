@@ -4,6 +4,7 @@ import { errorText, type ErrorHint } from "@core/error-display.js";
 import { type GmailLabel, buildSearchQuery } from "./gmail-api.js";
 import { CacheManager, type CacheProgress, type ResultPush } from "./cache-manager.js";
 import { handleTopicMuteMessage } from "./topic-mute-service.js";
+import { handleSubjectDeleteMessage } from "./subject-delete-service.js";
 
 const GMAIL_PATTERN = /^https:\/\/mail\.google\.com\//;
 const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/another-assistant-for-gma/hmkfblmfbeakcddfocbnochpmbaiaakl";
@@ -118,16 +119,12 @@ cacheManager.setProgressCallback((progress: CacheProgress) => {
     if (labels.length > 0) {
       labelsPushed = true;
       const labelsWithNone = labels.some(l => l.id === "NONE") ? labels : [...labels, { id: "NONE", name: "No user labels", type: "system" }];
-      for (const [port] of portState) {
-        try { port.postMessage({ type: "labelsReady", labels: labelsWithNone }); } catch { /* port may be dead */ }
-      }
+      broadcast({ type: "labelsReady", labels: labelsWithNone });
     }
   }
   // Answer any Summary label-name lookups that were waiting for labels to load.
   flushPendingLabelRequests();
-  for (const [port] of portState) {
-    try { port.postMessage({ type: "cacheState", ...progress }); } catch { /* port may be dead */ }
-  }
+  broadcast({ type: "cacheState", ...progress });
   if (progress.phase === "complete") {
     // Schedule a future wake-up for incremental refresh — only if no alarm is already pending
     chrome.alarms.get(CACHE_ALARM_NAME).then(existing => {
@@ -230,9 +227,7 @@ export function startOrchestrator(accountPath: string, scopeTimestamp?: number |
     chrome.alarms.clear(CACHE_ALARM_NAME).catch(() => {});
     const message = errorText(err);
     const hint = buildFetchErrorHint(message);
-    for (const [port] of portState) {
-      try { port.postMessage({ type: "fetchError", errorText: message, hint }); } catch { /* port may be dead */ }
-    }
+    broadcast({ type: "fetchError", errorText: message, hint });
   });
 }
 
@@ -393,6 +388,13 @@ function updateGmailTab(windowId: number, tabId: number | null, tabUrl: string |
   }
 }
 
+/** Post a message to every open side panel. */
+function broadcast(message: Record<string, unknown>): void {
+  for (const [port] of portState) {
+    try { port.postMessage(message); } catch { /* port may be dead */ }
+  }
+}
+
 function broadcastToWindow(windowId: number, message: Record<string, unknown>): void {
   for (const [port, state] of portState) {
     if (state.windowId === windowId) {
@@ -408,7 +410,12 @@ function broadcastGmailHash(windowId: number, url: string | null | undefined): v
   broadcastToWindow(windowId, { type: "gmailHashChanged", hash, isListView });
 }
 
-chrome.runtime.onMessage.addListener((message: unknown, _sender: chrome.runtime.MessageSender, sendResponse: (response: unknown) => void) => handleTopicMuteMessage(message, sendResponse));
+/** Tell every open side panel that Delete same subject or its Undo changed the cached label indexes, so a list built from them reloads. */
+function broadcastLabelIndexChanged(): void {
+  broadcast({ type: "labelIndexChanged" });
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, _sender: chrome.runtime.MessageSender, sendResponse: (response: unknown) => void) => handleTopicMuteMessage(message, sendResponse) || handleSubjectDeleteMessage(message, sendResponse, broadcastLabelIndexChanged));
 
 chrome.runtime.onConnect.addListener((port: chrome.runtime.Port) => {
   if (port.name !== "sidepanel") return;
