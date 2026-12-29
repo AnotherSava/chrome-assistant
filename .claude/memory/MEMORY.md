@@ -3,3 +3,4 @@
 - [Summary tab plan](project_summary_tab_plan.md) — Deals (ads/deal ∩ pending) + Reminders (remind) sub-views shipped with archive/delete/undo; near-duplicates by design — defer abstraction until a third view appears
 - [Docs URLs linked externally](reference_docs_urls_linked_externally.md) — CWS listing links pages/gmail/privacy and pages/gmail; keep those files in place when restructuring docs
 - [groups.io topic mute](project_groupsio_topic_mute.md) — Mute topic button in Gmail's toolbar; success = groups.io's Muted Topics page lists the topic; first-mute notice unseen
+- [Delete same subject](project_delete_same_subject.md) — Gmail toolbar button; all mail, event title without date, Google Calendar only for now
