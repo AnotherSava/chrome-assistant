@@ -36,6 +36,8 @@ const mockPort = {
   commands: { getAll: vi.fn((cb: Function) => cb([])) },
   action: { setTitle: vi.fn(), onClicked: { addListener: vi.fn() } },
   tabs: { create: vi.fn(), query: vi.fn(), onUpdated: { addListener: vi.fn() }, onActivated: { addListener: vi.fn() } },
+  management: { getSelf: vi.fn().mockResolvedValue({ installType: "normal" }) },
+  permissions: { request: vi.fn() },
   windows: { getCurrent: vi.fn().mockResolvedValue({ id: 1 }) },
   identity: { getAuthToken: vi.fn(), removeCachedAuthToken: vi.fn() },
   alarms: { create: vi.fn(), clear: vi.fn().mockResolvedValue(undefined), onAlarm: { addListener: vi.fn() } },
@@ -654,5 +656,37 @@ describe("hide zero-count labels when scope is active", () => {
     expect(labelIds).toContain("Label_1");
     expect(labelIds).toContain("Label_2");
     expect(labelIds).toContain("Label_3");
+  });
+});
+
+describe("BGA turn emails setting", () => {
+  const request = chrome.permissions.request as unknown as ReturnType<typeof vi.fn>;
+  const saved = chrome.storage.local.set as unknown as ReturnType<typeof vi.fn>;
+  async function toggle(granted: boolean): Promise<HTMLInputElement> {
+    request.mockResolvedValue(granted);
+    document.getElementById("display-panel")!.innerHTML = "";
+    mod.buildDisplayPanel();
+    const check = document.getElementById("bga-cleanup-check") as HTMLInputElement;
+    expect(check.checked).toBe(false);
+    check.checked = true;
+    check.dispatchEvent(new Event("change"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return check;
+  }
+
+  beforeEach(() => {
+    setupDOM();
+    vi.clearAllMocks();
+  });
+
+  it("stays off when access to boardgamearena.com is declined", async () => {
+    expect((await toggle(false)).checked).toBe(false);
+    expect(saved).not.toHaveBeenCalled();
+  });
+
+  it("is saved once access is granted", async () => {
+    expect((await toggle(true)).checked).toBe(true);
+    expect(request).toHaveBeenCalledWith({ origins: ["https://boardgamearena.com/*"] });
+    expect(saved).toHaveBeenCalledWith({ ca_bga_turn_cleanup: "true" });
   });
 });

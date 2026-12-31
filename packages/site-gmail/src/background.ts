@@ -5,6 +5,8 @@ import { type GmailLabel, buildSearchQuery } from "./gmail-api.js";
 import { CacheManager, type CacheProgress, type ResultPush } from "./cache-manager.js";
 import { handleTopicMuteMessage } from "./topic-mute-service.js";
 import { handleSubjectDeleteMessage } from "./subject-delete-service.js";
+import { initIconTitle } from "./action-icon.js";
+import { handleBgaTurnMessage, watchBgaTab } from "./bga-turn-cleanup.js";
 
 const GMAIL_PATTERN = /^https:\/\/mail\.google\.com\//;
 const CHROME_WEB_STORE_URL = "https://chromewebstore.google.com/detail/another-assistant-for-gma/hmkfblmfbeakcddfocbnochpmbaiaakl";
@@ -182,13 +184,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 // We handle open/close manually via togglePanel
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
 
-// Show keyboard shortcut in the extension icon tooltip
-chrome.commands.getAll((commands) => {
-  const cmd = commands.find((c) => c.name === "toggle-sidepanel");
-  if (cmd?.shortcut) {
-    chrome.action.setTitle({ title: `Another Assistant for Gmail (${cmd.shortcut})` });
-  }
-});
+void initIconTitle();
 
 /** Get the active scope timestamp from the sidepanel port for a specific window. Falls back to any connected port if no window match. */
 function getScopeForWindow(windowId?: number): number | null | undefined {
@@ -410,12 +406,14 @@ function broadcastGmailHash(windowId: number, url: string | null | undefined): v
   broadcastToWindow(windowId, { type: "gmailHashChanged", hash, isListView });
 }
 
-/** Tell every open side panel that Delete same subject or its Undo changed the cached label indexes, so a list built from them reloads. */
+/** Tell every open side panel that Delete same subject, its Undo or the BGA turn cleanup changed the cached label indexes, so a list built from them reloads. */
 function broadcastLabelIndexChanged(): void {
   broadcast({ type: "labelIndexChanged" });
 }
 
-chrome.runtime.onMessage.addListener((message: unknown, _sender: chrome.runtime.MessageSender, sendResponse: (response: unknown) => void) => handleTopicMuteMessage(message, sendResponse) || handleSubjectDeleteMessage(message, sendResponse, broadcastLabelIndexChanged));
+chrome.runtime.onMessage.addListener((message: unknown, sender: chrome.runtime.MessageSender, sendResponse: (response: unknown) => void) => handleTopicMuteMessage(message, sendResponse) || handleSubjectDeleteMessage(message, sendResponse, broadcastLabelIndexChanged) || handleBgaTurnMessage(message, sender, broadcastLabelIndexChanged));
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => { void watchBgaTab(tabId, changeInfo, tab); });
 
 chrome.runtime.onConnect.addListener((port: chrome.runtime.Port) => {
   if (port.name !== "sidepanel") return;

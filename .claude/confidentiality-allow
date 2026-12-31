@@ -4,7 +4,7 @@
 # The public address Google Calendar sends every user's notifications from, SENDER in subject-delete.ts. Delete same
 # subject recognizes the mail by it.
 85095936bdd3  # CLAUDE.md, the button's entry
-b19bcac1f8bd  # CLAUDE.md, the entry for subject-delete.ts
+65d6f35a35c6  # CLAUDE.md, the entry for subject-delete.ts
 e10cd702feaa  # docs/pages/gmail/data-flow.md, the component list
 e65a4aaf8944  # docs/pages/gmail/data-flow.md, the flow's first step
 0436f478b945  # gmail-delete-button.ts, SENDER_SELECTOR

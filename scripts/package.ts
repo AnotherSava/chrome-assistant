@@ -1,6 +1,7 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { BGA_ORIGIN } from "../packages/site-gmail/src/bga-origin.js";
 
 const root = process.cwd();
 const siteDir = path.join(root, "packages/site-gmail");
@@ -37,6 +38,13 @@ function addDir(dirPath: string, zipPrefix?: string, exclude?: (name: string) =>
 // that include it.
 const packagedManifest = { ...manifest };
 delete packagedManifest.key;
+
+// The unpacked build holds boardgamearena.com access from the start, since its BGA turn cleanup is on
+// by default. In the store build the cleanup is off and the setting asks for access when turned on;
+// a required permission would also disable the extension for its users until they accept it.
+if (!manifest.host_permissions.includes(BGA_ORIGIN)) throw new Error(`manifest.json has no ${BGA_ORIGIN} in host_permissions to make optional`);
+packagedManifest.host_permissions = manifest.host_permissions.filter((origin: string) => origin !== BGA_ORIGIN);
+packagedManifest.optional_host_permissions = [...manifest.optional_host_permissions, BGA_ORIGIN];
 zip.file("manifest.json", JSON.stringify(packagedManifest, null, 2) + "\n");
 addDir("packages/site-gmail/dist", "dist", (name) => name.endsWith(".map"));
 

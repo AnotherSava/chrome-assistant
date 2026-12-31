@@ -18,6 +18,8 @@ nav_order: 1
 - **Mute topic button** (`gmail-mute-button.ts`) — Shown when the open conversation carries a groups.io mute link.
 - **Delete same subject button** (`gmail-delete-button.ts`) — Shown when the open conversation has a message from `calendar-notification@google.com`.
 - **Subject delete** (`subject-delete-service.ts`, `subject-delete.ts`) — The service worker's end of Delete same subject. Finds the sender's messages whose subject matches up to the last ` @ `, where the event's date starts, moves them to Trash, and restores them.
+- **Trash** (`trash.ts`) — Shared by Delete same subject, the BGA turn cleanup and the Summary rows' delete. Moves messages to Trash and out of the cached label indexes, and restores them.
+- **BGA turn cleanup** (`bga-turn-cleanup.ts`) — Watches Board Game Arena's Games in progress page and moves the mail labelled `notifications/bga/turn` to Trash once no table is waiting for the user.
 - **Topic mute service** (`topic-mute-service.ts`) — The service worker's end of the Mute topic button's requests, which the content script cannot serve itself: it has no Gmail API token and no `chrome.permissions`.
 - **Topic mute** (`topic-mute.ts`) — Gmail half of a mute. Finds the conversation's groups.io topic and archives the topic's inbox mail by removing INBOX only.
 - **groups.io confirm** (`groupsio-confirm.ts`) — groups.io half of a mute. Answers the topic's Mute Topic question in a background tab and counts the mute as done only when groups.io's Muted Topics page then lists the topic.
@@ -48,7 +50,7 @@ nav_order: 1
 | `userNavigated` | User navigated Gmail to a different list view (not caused by the extension) |
 | `labelMessageIds` | Reply to `getLabelMessageIds`. Carries `{ requestId, labelId, ids }` where `labelId` is the resolved label ID (`null` if the name matches no label) and `ids` are its cached message IDs. |
 | `gmailHashChanged` | Gmail tab URL changed (or sidepanel just connected). Carries `{ hash, isListView }` — the decoded hash and whether it is a list view. Summary tab uses this to keep the clicked row highlighted until Gmail navigates away to a list view. |
-| `labelIndexChanged` | Delete same subject or its Undo changed the cached label indexes. Broadcast to every connected sidepanel; the Reminders list reloads from its index. |
+| `labelIndexChanged` | Delete same subject, its Undo or the BGA turn cleanup changed the cached label indexes. Broadcast to every connected sidepanel; the Reminders list reloads from its index. |
 
 ## Message Types (Gmail content script → service worker)
 
@@ -62,6 +64,14 @@ The toolbar buttons send one-off messages with `chrome.runtime.sendMessage`, out
 | `inspectSameSubject` | Carries `{ threadId }`. Sent once the open conversation shows a message from the calendar notification sender. Answers `{ ok: true, found }`, where `found` is `{ subject }` or null (no such message outside Trash and Spam, or a 404 for another account's thread), or `{ ok: false, error }`. |
 | `trashSameSubject` | Carries `{ threadId }`, from the button's click. Moves the conversation and the matching messages to Trash and answers `{ ok: true, trashed }`, which holds what a restore needs, or `{ ok: false, error }`. |
 | `restoreSameSubject` | Carries `{ trashed }`, from the toast's Undo. Answers `{ ok: true }` or `{ ok: false, error }`. |
+
+## Message Types (Board Game Arena page → service worker)
+
+The function the service worker injects into the Games in progress page sends this with `chrome.runtime.sendMessage`. The service worker never replies.
+
+| Message | Purpose |
+|---------|---------|
+| `bgaNothingWaiting` | The page has come to show no table waiting for the user. Carries nothing. The service worker acts on it only when it comes from the Games in progress page and the setting is on. See [BGA Turn Cleanup](#bga-turn-cleanup). |
 
 ## Key Flows
 
@@ -135,6 +145,8 @@ Shared display settings are stored in `chrome.storage.local` — no port message
    - **pinMode** — updates auto-hide behavior
    - **returnToInbox** — updates disconnect behavior
 
+The BGA turn emails setting has no `onSettingChanged` handler. Switching it on asks for the boardgamearena.com permission before the sidepanel writes it, and the service worker reads it each time it needs it — see [BGA Turn Cleanup](#bga-turn-cleanup).
+
 The service worker infers per-window tab state from `selectionChanged` (search tab active) and `filtersOff` (left search tab).
 
 ### Zero-Count Label Hiding
@@ -182,3 +194,13 @@ The side panel takes no part in this flow: the content script on the Gmail page 
 3. The conversation and the matches get the TRASH label and leave every `labelIdx:*` that held them, and the service worker sends `labelIndexChanged` to open side panels
 4. The content script presses Gmail's own Delete so the open page shows the change, and shows a toast with Undo
 5. Undo sends `restoreSameSubject` with the message IDs, the ones that were in the inbox, and the index entries that were dropped; once they are back, the service worker sends `labelIndexChanged` again
+
+### BGA Turn Cleanup
+
+1. When a tab reaches `boardgamearena.com/gameinprogress`, by a page load or by the site's in-page navigation, and the setting is on, the service worker injects `watchGamesInProgress` into it
+2. The injected function reads the page every second. A table in `#section-waiting`, or one with the "your turn" arrow, means waiting; at least one table and none of those means clear; anything else is unknown
+3. After three clear readings in a row it sends `bgaNothingWaiting`, and sends it again only after the page has shown something else in between, so a turn played while the page stays open counts
+4. The service worker gets a new token without opening Google's sign-in, finds the label by name, moves its messages to Trash, drops them from every `labelIdx:*` that held them, and sends `labelIndexChanged`
+5. A failure, a lapsed sign-in included, puts "!" on the extension's icon with the reason in its tooltip, until a later cleanup succeeds or the setting is switched off
+
+`scripts/package.ts` moves the boardgamearena.com origin from `host_permissions` to `optional_host_permissions` in the store ZIP.

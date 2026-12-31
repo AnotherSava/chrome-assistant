@@ -1,6 +1,9 @@
 import { renderHelp } from "./help.js";
 import { ICON_PANEL, ICON_PANEL_1 } from "@core/icons.js";
 import { loadSettings, saveSetting } from "@core/settings.js";
+import { clearIconFailure } from "./action-icon.js";
+import { BGA_ORIGIN } from "./bga-origin.js";
+import { isBgaTurnCleanupEnabled, KEY_BGA_TURN_CLEANUP } from "./bga-turn-cleanup.js";
 import type { PinMode, GmailLabel } from "@core/types.js";
 import * as searchTab from "./search-tab.js";
 import * as summaryTab from "./summary-tab.js";
@@ -165,6 +168,7 @@ document.addEventListener("mouseup", (e: MouseEvent) => {
 
 const KEY_RETURN_TO_INBOX = "ca_return_to_inbox";
 let returnToInbox = true;
+let bgaTurnCleanup = false;
 let displayPanelOpen = false;
 
 function closeDisplayPanel(): void {
@@ -173,13 +177,13 @@ function closeDisplayPanel(): void {
   displayPanelOpen = false;
 }
 
-function buildDisplayPanel(): void {
+export function buildDisplayPanel(): void {
   const panel = document.getElementById("display-panel");
   if (!panel) return;
   const ds = searchTab.getDisplaySettings();
   const colOptions = [1, 2, 3, 4, 5].map((n) => `<option value="${n}"${n === ds.labelColumns ? " selected" : ""}>${n}</option>`).join("");
   const concurrencyOptions = [1, 3, 5, 10, 20].map((n) => `<option value="${n}"${n === ds.concurrency ? " selected" : ""}>${n}</option>`).join("");
-  panel.innerHTML = `<div class="display-row"><label>Columns</label><select id="col-select">${colOptions}</select></div><div class="display-row"><input type="checkbox" id="return-inbox-check"${returnToInbox ? " checked" : ""}><label for="return-inbox-check">Return to Inbox when Search tab closes</label></div><div class="display-row"><input type="checkbox" id="include-children-check"${ds.includeChildren ? " checked" : ""}><label for="include-children-check">Include sub-labels when selecting a parent</label></div><div class="display-row"><input type="checkbox" id="show-counts-check"${ds.showCounts ? " checked" : ""}><label for="show-counts-check">Show email counts</label></div><div class="display-row"><input type="checkbox" id="show-starred-check"${ds.showStarred ? " checked" : ""}><label for="show-starred-check">Show Starred</label></div><div class="display-row"><input type="checkbox" id="show-important-check"${ds.showImportant ? " checked" : ""}><label for="show-important-check">Show Important</label></div><div class="display-row"><label>API concurrency</label><select id="concurrency-select">${concurrencyOptions}</select></div>`;
+  panel.innerHTML = `<div class="display-row"><label>Columns</label><select id="col-select">${colOptions}</select></div><div class="display-row"><input type="checkbox" id="return-inbox-check"${returnToInbox ? " checked" : ""}><label for="return-inbox-check">Return to Inbox when Search tab closes</label></div><div class="display-row"><input type="checkbox" id="include-children-check"${ds.includeChildren ? " checked" : ""}><label for="include-children-check">Include sub-labels when selecting a parent</label></div><div class="display-row"><input type="checkbox" id="show-counts-check"${ds.showCounts ? " checked" : ""}><label for="show-counts-check">Show email counts</label></div><div class="display-row"><input type="checkbox" id="show-starred-check"${ds.showStarred ? " checked" : ""}><label for="show-starred-check">Show Starred</label></div><div class="display-row"><input type="checkbox" id="show-important-check"${ds.showImportant ? " checked" : ""}><label for="show-important-check">Show Important</label></div><div class="display-row"><input type="checkbox" id="bga-cleanup-check"${bgaTurnCleanup ? " checked" : ""}><label for="bga-cleanup-check">Delete BGA turn emails when no game is waiting</label></div><div class="display-row"><label>API concurrency</label><select id="concurrency-select">${concurrencyOptions}</select></div>`;
   const colSelect = document.getElementById("col-select") as HTMLSelectElement;
   colSelect.addEventListener("change", () => {
     searchTab.setLabelColumns(parseInt(colSelect.value, 10));
@@ -206,6 +210,17 @@ function buildDisplayPanel(): void {
   const importantCheck = document.getElementById("show-important-check") as HTMLInputElement;
   importantCheck.addEventListener("change", () => {
     searchTab.setShowImportant(importantCheck.checked);
+  });
+  const bgaCheck = document.getElementById("bga-cleanup-check") as HTMLInputElement;
+  bgaCheck.addEventListener("change", async () => {
+    // Chrome shows its question only from the click itself, so nothing may be awaited before this.
+    if (bgaCheck.checked && !(await chrome.permissions.request({ origins: [BGA_ORIGIN] }))) {
+      bgaCheck.checked = false;
+      return;
+    }
+    bgaTurnCleanup = bgaCheck.checked;
+    saveSetting(KEY_BGA_TURN_CLEANUP, bgaTurnCleanup);
+    if (!bgaTurnCleanup) clearIconFailure();
   });
   const concurrencySelect = document.getElementById("concurrency-select") as HTMLSelectElement;
   concurrencySelect.addEventListener("change", () => {
@@ -394,6 +409,7 @@ export const ready = (async () => {
   zoomLevels = shellSettings[KEY_ZOOM];
   currentPinMode = shellSettings[KEY_PIN_MODE] as PinMode;
   returnToInbox = shellSettings[KEY_RETURN_TO_INBOX];
+  bgaTurnCleanup = await isBgaTurnCleanupEnabled();
   updatePinButtonIcon();
 
   if (chrome.runtime?.connect) {

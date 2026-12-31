@@ -56,7 +56,7 @@ Monorepo for a family of Chrome extensions that share a common side panel framew
 vite.config.ts                    root Vite/vitest config (test env, @core alias, coverage)
 vite.config.base.ts               shared build config (output naming, @core alias, icon copy plugin)
 scripts/
-  package.ts                      CLI: build + create Chrome Web Store ZIP
+  package.ts                      CLI: build + create Chrome Web Store ZIP (drops the manifest's "key", makes the boardgamearena.com permission optional)
 packages/
   core/
     src/
@@ -67,7 +67,7 @@ packages/
       sidepanel.css               shared side panel styles (dark theme, top bar, labels, help, zoom)
     tests/                        unit tests for core modules
   site-gmail/
-    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID, Gmail toolbar content script, optional groups.io host permission)
+    manifest.json                 Gmail extension manifest (v3, side panel, OAuth2, "key" for pinned ID, Gmail toolbar content script, optional groups.io host permission, boardgamearena.com host permission)
     sidepanel.html                Side panel HTML entry point
     vite.config.ts                Gmail-specific Vite config (fails the build if the content script's bundle imports or exports anything)
     src/
@@ -77,7 +77,11 @@ packages/
       gmail-mute-button.ts        Mute topic button and its outcome toast
       gmail-delete-button.ts      Delete same subject button and its toast with Undo
       subject-delete-service.ts   Service worker's end of the Delete same subject button's messages
-      subject-delete.ts           Find a calendar notification's same-subject mail, trash it, restore it
+      subject-delete.ts           Find a calendar notification's same-subject mail and trash it
+      trash.ts                    Move messages to Trash and out of the cached label indexes, and restore them
+      bga-turn-cleanup.ts         Trash BGA turn emails once the Games in progress page shows no table waiting
+      bga-origin.ts               boardgamearena.com origin, shared by the setting and scripts/package.ts
+      action-icon.ts              Toolbar icon's tooltip and "!" failure badge
       topic-mute-service.ts       Service worker's end of the Mute topic button's messages
       topic-mute.ts               Gmail half of a topic mute: find the groups.io topic, archive its inbox mail
       groupsio-confirm.ts         groups.io half of a topic mute: answer the Mute Topic question in a background tab
@@ -121,12 +125,12 @@ The Gmail extension uses `chrome.identity.getAuthToken()` against an OAuth 2.0 C
 
 ### Gmail
 
-- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation, Mute topic, Delete same subject
+- [Data flow](gmail/data-flow) — message protocols, flows for filter change, display settings change, cache rebuild, user navigation, Mute topic, Delete same subject, BGA turn cleanup
 - [Storage layout](gmail/storage-layout) — chrome.storage.local, chrome.storage.session, IndexedDB, service worker in-memory state — where each piece of state lives and who reads/writes it
 
 ## Testing
 
-Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel, toolbar button and groups.io confirm tests opt into happy-dom per file.
+Tests use vitest and run in the Node environment, with `fake-indexeddb` standing in for IndexedDB; the side panel, Summary sub-view, toolbar button, groups.io confirm and BGA turn cleanup tests opt into happy-dom per file.
 
 ```
 npm test                        # Run all tests

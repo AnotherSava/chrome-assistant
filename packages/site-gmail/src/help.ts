@@ -41,6 +41,7 @@ export function renderHelp(): string {
     <div class="help-sections-grid">
       <div class="help-grid-item"><span class="help-grid-label">Mute topic</span><span> A button in Gmail's toolbar above a groups.io conversation. It archives the topic's mail in your inbox and mutes the topic on groups.io, answering groups.io's question in a background tab. groups.io access is asked for at the first click. It works only in the Gmail account the extension signed in with; a tab of another account shows no button.</span></div>
       <div class="help-grid-item"><span class="help-grid-label">Delete same subject</span><span> A button in Gmail's toolbar above a Google Calendar notification. It moves the conversation, and every other notification with the same subject apart from the event's date, to Trash, archived ones included. Undo in the message that follows puts them back, until another message from either toolbar button replaces it. It has the same one-account limit as Mute topic.</span></div>
+      <div class="help-grid-item"><span class="help-grid-label">BGA turn emails</span><span> When Board Game Arena's Games in progress page shows no table waiting for you, moves all mail labelled notifications/bga/turn, a label you create and fill with a Gmail filter, to Trash. Switch it on or off in display settings; it starts off in the Chrome Web Store version, and switching it on asks for access to boardgamearena.com. A "!" on the extension's icon means it failed; point at the icon to see why. If your Google sign-in has lapsed, opening this panel on Gmail asks for it again.</span></div>
     </div>
   </div>
 
@@ -48,7 +49,7 @@ export function renderHelp(): string {
     <div class="help-section-title">Top bar</div>
     <div class="help-sections-grid">
       <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn">${ICON_ZOOM_OUT}</span> <span class="help-btn">${ICON_ZOOM_IN}</span></span><span> Zoom out / in (also <b>Ctrl</b>+<b>\u2212</b> / <b>Ctrl</b>+<b>=</b>)<br>Zoom level is saved independently</span></div>
-      <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn">${ICON_EYE}</span></span><span> Display settings (label column count)</span></div>
+      <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn">${ICON_EYE}</span></span><span> Display settings (label columns and what the list shows, return to Inbox, BGA turn emails, API concurrency)</span></div>
       <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn">${ICON_PANEL}</span><span style="color:#888;margin:0 1px">/</span><span class="help-btn">${ICON_PANEL_1}</span></span><span> Auto-hide side panel: never / when leaving Gmail</span></div>
       <div class="help-grid-item"><span class="help-grid-label"><span class="help-btn help-btn-text">?</span></span><span> This help page</span></div>
     </div>

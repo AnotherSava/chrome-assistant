@@ -63,7 +63,7 @@ const tabsUpdateMock = vi.fn().mockResolvedValue(undefined);
   storage: { session: { get: noop, set: noop }, local: { get: vi.fn().mockResolvedValue({}), set: vi.fn() }, onChanged: { addListener: noop } },
   sidePanel: { setPanelBehavior: noop },
   commands: { getAll: noop, onCommand: { addListener: noop } },
-  action: { setTitle: noop, onClicked: { addListener: noop } },
+  action: { setTitle: noop, getBadgeText: vi.fn().mockResolvedValue(""), onClicked: { addListener: noop } },
   runtime: { onConnect: { addListener: (cb: (port: unknown) => void) => { onConnectListener = cb; } }, onMessage: { addListener: vi.fn() } },
   tabs: { onUpdated: { addListener: noop }, onActivated: { addListener: noop }, query: vi.fn(), update: tabsUpdateMock, get: vi.fn() },
   identity: { getAuthToken: noop, removeCachedAuthToken: noop },

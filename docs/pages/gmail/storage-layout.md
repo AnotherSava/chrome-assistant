@@ -25,6 +25,7 @@ These settings are written by the sidepanel and read by the SW via `onSettingCha
 | `ca_concurrency` | number | `10` | Parallel API calls for cache build |
 | `ca_pin_mode` | PinMode | `"pinned"` | Auto-hide: `"pinned"` or `"autohide-site"` |
 | `ca_return_to_inbox` | boolean | `true` | Navigate Gmail to inbox when panel closes from Search tab |
+| `ca_bga_turn_cleanup` | boolean | unset | Trash BGA turn emails when no game is waiting. Unset means on for an unpacked install and off for a store install. Read at each use, not through `onSettingChanged` |
 
 ### Display settings (sidepanel only)
 
@@ -57,7 +58,7 @@ Survives SW idle shutdown (~30s), cleared on browser close. Global. Used only fo
 
 ## IndexedDB (meta store)
 
-Persistent across browser restarts. Shared between SW and extension pages (same origin). Managed by the cache manager via `cache-db.ts`. Three other writers patch `labelIdx:*` through `cache-db.ts` after changing labels in Gmail: the Summary sub-views remove the messages they archive or delete from their labels' indexes and add them back on undo, the Mute topic archive in the service worker removes the messages it archives from `labelIdx:INBOX`, and Delete same subject removes the messages it trashes from every index holding them and adds them back on undo.
+Persistent across browser restarts. Shared between SW and extension pages (same origin). Managed by the cache manager via `cache-db.ts`. Four other writers patch `labelIdx:*` through `cache-db.ts` after changing labels in Gmail: the Summary sub-views remove the messages they archive from the index of the label they take off, and the messages they delete from every index holding them, and add them back on undo, the Mute topic archive in the service worker removes the messages it archives from `labelIdx:INBOX`, Delete same subject removes the messages it trashes from every index holding them and adds them back on undo, and the BGA turn cleanup removes the messages it trashes in the same way, without undo. A message a Summary sub-view deletes that Gmail no longer has leaves only the indexes of that sub-view's labels, and undo does not bring it back.
 
 | Key | Type | Description |
 |-----|------|-------------|
@@ -141,5 +142,6 @@ Each Chrome window has its own sidepanel page instance. Lost when the panel clos
 | `currentTab` | `"summary" \| "search"` | Active tab. Per-window, not persisted. |
 | `currentPinMode` | PinMode | Pin mode. Loaded from storage on init. |
 | `returnToInbox` | boolean | Return-to-inbox setting. Loaded from storage on init. |
+| `bgaTurnCleanup` | boolean | BGA turn emails setting, with the default for the install type applied when unset. Loaded on init. |
 | `zoomLevels` | Record\<string, number\> | Per-context zoom. Loaded from storage, saved on change. |
 | `onGmailPage` | boolean | Whether the active tab is Gmail. Set by `resultsReady`/`notOnGmail`. |
