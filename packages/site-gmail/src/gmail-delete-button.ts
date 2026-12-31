@@ -1,4 +1,5 @@
-import type { SameSubject, TrashedMessages } from "./subject-delete.js";
+import type { SameSubject } from "./subject-delete.js";
+import type { TrashedMessages } from "./trash.js";
 import type { InspectSubjectReply, RestoreReply, TrashReply } from "./subject-delete-service.js";
 import { errorText, GMAIL_DELETE, installToolbarButton, plural, pressGmailButton, recovery, send, showToast, visible } from "./gmail-page.js";
 

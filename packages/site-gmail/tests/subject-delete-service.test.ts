@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { FakeGmail, type FakeMessage } from "./fakes/gmail.js";
-import type { TrashedMessages } from "../src/subject-delete.js";
+import type { TrashedMessages } from "../src/trash.js";
 
 (globalThis as Record<string, unknown>).chrome = { identity: { getAuthToken: vi.fn(async () => ({ token: "t" })), removeCachedAuthToken: vi.fn() } };
 

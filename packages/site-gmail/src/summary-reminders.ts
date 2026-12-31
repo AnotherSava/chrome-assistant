@@ -1,7 +1,8 @@
 import { escapeHtml, ICON_ARCHIVE, ICON_TRASH } from "@core/icons.js";
 import { buildErrorHtml, errorText, type ErrorHint } from "@core/error-display.js";
-import { fetchMessagesMetadata, formatLabelForQuery, archiveMessages, unarchiveMessages, trashMessages, untrashMessages } from "./gmail-api.js";
+import { fetchMessagesMetadata, formatLabelForQuery, archiveMessages, unarchiveMessages } from "./gmail-api.js";
 import { getSummaryRecords, putSummaryRecords, deleteSummaryRecords, removeFromLabelIndex, addToLabelIndex, SUMMARY_REMINDERS_STORE } from "./cache-db.js";
+import { restoreTrashed, trashListed, type TrashedMessages } from "./trash.js";
 import { pushUndo } from "./undo-stack.js";
 
 export interface RemindersCacheRecord {
@@ -321,30 +322,32 @@ async function handleDelete(subject: string): Promise<void> {
   const navigateBack = wasViewingActionedRow(subject, affected);
   currentRecords = currentRecords.filter((r) => !affectedSet.has(r.messageId));
   renderRecords();
+  let trashed: TrashedMessages;
   try {
-    await trashMessages(messageIds);
+    trashed = await trashListed(messageIds, remindId ? [remindId] : []);
   } catch (err) {
     currentRecords = [...currentRecords, ...affected];
     renderRecords();
     showActionError(`Delete failed: ${errorText(err)}`);
     return;
   }
-  if (remindId) await removeFromLabelIndex(remindId, messageIds);
   await deleteSummaryRecords(SUMMARY_REMINDERS_STORE, messageIds);
   if (navigateBack) navigateBackAfterAction();
   else sendGmailRefresh();
+  // Messages Gmail no longer had are not in `trashed` and cannot be put back.
+  const restorable = affected.filter((r) => trashed.ids.includes(r.messageId));
+  if (restorable.length === 0) return;
   pushUndo({
-    label: `Delete: ${subject || "(no subject)"}${affected.length > 1 ? ` (${affected.length})` : ""}`,
+    label: `Delete: ${subject || "(no subject)"}${restorable.length > 1 ? ` (${restorable.length})` : ""}`,
     undo: async () => {
       try {
-        await untrashMessages(messageIds);
+        await restoreTrashed(trashed);
       } catch (err) {
         showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
-      if (remindId) await addToLabelIndex(remindId, messageIds);
-      await putSummaryRecords(SUMMARY_REMINDERS_STORE, affected);
-      currentRecords = [...currentRecords, ...affected];
+      await putSummaryRecords(SUMMARY_REMINDERS_STORE, restorable);
+      currentRecords = [...currentRecords, ...restorable];
       renderRecords();
       sendGmailRefresh();
     },

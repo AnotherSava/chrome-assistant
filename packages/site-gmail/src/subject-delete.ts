@@ -1,5 +1,5 @@
-import { fetchMessagesMetadata, fetchThreadMetadata, modifyMessageLabels, searchLabelMessageIds, trashMessages, untrashMessages, type MessageMetadata } from "./gmail-api.js";
-import { addToLabelIndex, removeFromLabelIndex } from "./cache-db.js";
+import { fetchMessagesMetadata, fetchThreadMetadata, searchLabelMessageIds, type MessageMetadata } from "./gmail-api.js";
+import { trashAndUnindex, type TrashedMessages } from "./trash.js";
 
 // Delete same subject: move the open conversation, and every other message its sender sent under the
 // same subject, to Trash. Limited to Google Calendar's notifications.
@@ -10,15 +10,6 @@ const SENDER = "calendar-notification@google.com";
 export interface SameSubject {
   /** The part of the subject that is compared, as shown to the user. */
   subject: string;
-}
-
-/** What a delete moved to Trash, with what putting it back takes. */
-export interface TrashedMessages {
-  ids: string[];
-  /** Those that were in the inbox. */
-  inboxIds: string[];
-  /** The cached label indexes the messages were dropped from: label id → message ids. */
-  indexed: Record<string, string[]>;
 }
 
 /** `"Google Calendar" <calendar-notification@google.com>` → the address, lowercased. */
@@ -64,22 +55,5 @@ export async function trashSameSubject(threadId: string): Promise<TrashedMessage
   // candidates and the headers decide. It leaves out Trash and Spam.
   const candidates = (await searchLabelMessageIds(null, `from:${SENDER} subject:"${subject.replace(/"/g, " ")}"`)).filter((id) => !known.has(id));
   const matches = (await fetchMessagesMetadata(candidates)).filter((m) => fromSender(m) && comparedSubject(m.subject) === subject);
-  const doomed = [...messages, ...matches];
-  const ids = doomed.map((m) => m.id);
-  await trashMessages(ids);
-  // NONE is the cache's own index of messages without a user label.
-  const indexed: Record<string, string[]> = {};
-  for (const labelId of new Set(["NONE", ...doomed.flatMap((m) => m.labelIds)])) {
-    const removed = await removeFromLabelIndex(labelId, ids);
-    if (removed.length > 0) indexed[labelId] = removed;
-  }
-  return { ids, inboxIds: doomed.filter((m) => m.labelIds.includes("INBOX")).map((m) => m.id), indexed };
-}
-
-/** Take the messages back out of Trash, into the inbox where they were in it. */
-export async function restoreTrashed(trashed: TrashedMessages): Promise<void> {
-  const inbox = new Set(trashed.inboxIds);
-  await modifyMessageLabels(trashed.inboxIds, ["INBOX"], ["TRASH"]);
-  await untrashMessages(trashed.ids.filter((id) => !inbox.has(id)));
-  for (const [labelId, ids] of Object.entries(trashed.indexed)) await addToLabelIndex(labelId, ids);
+  return trashAndUnindex([...messages, ...matches]);
 }

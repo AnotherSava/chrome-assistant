@@ -1,9 +1,10 @@
 import { escapeHtml, ICON_ARCHIVE, ICON_TRASH } from "@core/icons.js";
 import { buildErrorHtml, errorText, type ErrorHint } from "@core/error-display.js";
-import { fetchMessagesFull, archiveMessages, unarchiveMessages, trashMessages, untrashMessages, formatLabelForQuery } from "./gmail-api.js";
+import { fetchMessagesFull, archiveMessages, unarchiveMessages, formatLabelForQuery } from "./gmail-api.js";
 import { extractExpiryDate } from "./expiry.js";
 import { extractMaxDiscount } from "./discount.js";
 import { getSummaryRecords, putSummaryRecords, deleteSummaryRecords, removeFromLabelIndex, addToLabelIndex, SUMMARY_DEALS_STORE } from "./cache-db.js";
+import { restoreTrashed, trashListed, type TrashedMessages } from "./trash.js";
 import { pushUndo } from "./undo-stack.js";
 
 export interface DealsCacheRecord {
@@ -265,35 +266,33 @@ async function handleArchive(record: DealsCacheRecord): Promise<void> {
 async function handleDelete(record: DealsCacheRecord): Promise<void> {
   const messageIds = [record.messageId];
   const originalIndex = currentRecords.indexOf(record);
-  const pendingId = pendingLabelId;
-  const dealId = dealLabelId;
+  const listedFrom = [pendingLabelId, dealLabelId].filter((id) => id !== null);
   const navigateBack = activeRowKey !== null && record.threadId === activeRowKey;
   currentRecords = currentRecords.filter((r) => r.messageId !== record.messageId);
   renderRecords();
+  let trashed: TrashedMessages;
   try {
-    await trashMessages(messageIds);
+    trashed = await trashListed(messageIds, listedFrom);
   } catch (err) {
     currentRecords.splice(originalIndex >= 0 ? originalIndex : currentRecords.length, 0, record);
     renderRecords();
     showActionError(`Delete failed: ${errorText(err)}`);
     return;
   }
-  if (pendingId) await removeFromLabelIndex(pendingId, messageIds);
-  if (dealId) await removeFromLabelIndex(dealId, messageIds);
   await deleteSummaryRecords(SUMMARY_DEALS_STORE, messageIds);
   if (navigateBack) navigateBackAfterAction();
   else sendGmailRefresh();
+  // Gmail no longer had the message, so there is nothing to put back.
+  if (trashed.ids.length === 0) return;
   pushUndo({
     label: `Delete: ${record.subject || "(no subject)"}`,
     undo: async () => {
       try {
-        await untrashMessages(messageIds);
+        await restoreTrashed(trashed);
       } catch (err) {
         showActionError(`Undo failed: ${errorText(err)}`);
         throw err;
       }
-      if (pendingId) await addToLabelIndex(pendingId, messageIds);
-      if (dealId) await addToLabelIndex(dealId, messageIds);
       await putSummaryRecords(SUMMARY_DEALS_STORE, [record]);
       currentRecords = [...currentRecords, record];
       renderRecords();

@@ -3,10 +3,20 @@ export type { GmailLabel };
 
 const GMAIL_BASE = "https://gmail.googleapis.com/gmail/v1/users/me";
 
-async function getAuthToken(): Promise<string> {
-  const result = await chrome.identity.getAuthToken({ interactive: true });
+async function getAuthToken(interactive: boolean = true): Promise<string> {
+  const result = await chrome.identity.getAuthToken({ interactive });
   if (!result.token) throw new Error("Failed to get auth token");
   return result.token;
+}
+
+/**
+ * Get a new token without opening Google's sign-in, or throw when that takes one. Work the user didn't start calls it
+ * first, so that the requests after it find a token Google accepts. The cached token is dropped because Chrome keeps
+ * handing it out after the grant was revoked, and the retry after Gmail's 401 may open the sign-in.
+ */
+export async function renewTokenSilently(): Promise<void> {
+  await chrome.identity.removeCachedAuthToken({ token: await getAuthToken(false) });
+  await getAuthToken(false);
 }
 
 /** A Gmail API call answered with an error status, kept so a caller can tell "not found" from a failure. */
@@ -19,13 +29,13 @@ export class GmailApiError extends Error {
 }
 
 /**
- * What a toolbar button's inspection found, or null when Gmail answered 404. The token is the Chrome profile's
- * account, but the content script runs in every Gmail tab: a thread the token's mailbox doesn't hold is one shown
- * in another account's tab, and no button belongs there.
+ * What a read found, or null when Gmail answered 404. For a toolbar button's inspection that is a thread shown in
+ * another account's tab, where no button belongs: the token is the Chrome profile's account, but the content script
+ * runs in every Gmail tab. For a message listed earlier it is one deleted permanently since.
  */
-export async function nullIfNotInMailbox<T>(inspection: Promise<T | null>): Promise<T | null> {
+export async function nullIfNotInMailbox<T>(read: Promise<T | null>): Promise<T | null> {
   try {
-    return await inspection;
+    return await read;
   } catch (err) {
     if (err instanceof GmailApiError && err.status === 404) return null;
     throw err;
@@ -236,6 +246,12 @@ async function fetchMessagesConcurrent<T>(ids: string[], concurrency: number, fe
 /** Fetch metadata (labels, subject, from, date) for many messages. */
 export async function fetchMessagesMetadata(ids: string[], concurrency: number = 10, onProgress?: (done: number, total: number) => void): Promise<MessageMetadata[]> {
   return fetchMessagesConcurrent(ids, concurrency, fetchOneMessageMetadata, onProgress);
+}
+
+/** fetchMessagesMetadata for ids that may be out of date: leaves out the messages the mailbox no longer has. */
+export async function fetchExistingMessagesMetadata(ids: string[]): Promise<MessageMetadata[]> {
+  const messages = await fetchMessagesConcurrent(ids, 10, (id, token) => nullIfNotInMailbox(fetchOneMessageMetadata(id, token)));
+  return messages.filter((m) => m !== null);
 }
 
 /** Fetch metadata for every message of a thread. */

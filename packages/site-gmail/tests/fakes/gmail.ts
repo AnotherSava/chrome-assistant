@@ -1,8 +1,9 @@
-// An in-memory fake of the slice of the Gmail API the topic mute and Delete same subject use,
-// answering through a fetch stub: messages.get (metadata), threads.get, messages.list with a
-// subject: query and an optional label and from:, and messages.batchModify. Its subject: search
-// matches when every word of the quoted phrase occurs in the subject, which is looser than Gmail's
-// phrase match and so exercises the header check that has to follow it.
+// An in-memory fake of the slice of the Gmail API the topic mute, Delete same subject, the BGA turn
+// cleanup and the Summary tab's deletes use, answering through a fetch stub: labels.list,
+// messages.get (metadata), threads.get, messages.list with a label, a subject: query with an optional
+// from:, or both, and messages.batchModify. Its subject: search matches when every word of the quoted
+// phrase occurs in the subject, which is looser than Gmail's phrase match and so exercises the header
+// check that has to follow it.
 
 import { MUTE_LINK } from "../fixtures/groupsio-pages.js";
 
@@ -30,6 +31,7 @@ function words(text: string): string[] {
 
 export class FakeGmail {
   readonly messages = new Map<string, FakeMessage>();
+  readonly labels: { id: string; name: string; type: string }[] = [];
   readonly batchModifyBodies: { ids: string[]; addLabelIds: string[]; removeLabelIds: string[] }[] = [];
   /** Paths (after the users/me prefix) that answer 500. */
   readonly failingPaths: RegExp[] = [];
@@ -90,13 +92,15 @@ export class FakeGmail {
       if (!m) return new Response("{}", { status: 404, statusText: "Not Found" });
       return json({ id: m.id, threadId: m.threadId, labelIds: m.labelIds, internalDate: String(m.date), payload: { headers: this.headers(m).filter((h) => url.searchParams.getAll("metadataHeaders").includes(h.name)) } });
     }
+    if (path === "/labels") return json({ labels: this.labels });
     if (path === "/messages") {
       const label = url.searchParams.get("labelIds");
-      const query = (url.searchParams.get("q") ?? "").match(/^(?:from:(\S+) )?subject:"([^"]*)"$/);
-      if (!query) throw new Error(`FakeGmail: unsupported query ${url.searchParams.get("q")}`);
+      const q = url.searchParams.get("q");
+      const query = q === null && label !== null ? ["", "", ""] : (q ?? "").match(/^(?:from:(\S+) )?subject:"([^"]*)"$/);
+      if (!query) throw new Error(`FakeGmail: unsupported query ${q}`);
       const [, from, phrase] = query;
       const wanted = words(phrase);
-      const hits = [...this.messages.values()].filter((m) => (label === null ? !m.labelIds.includes("TRASH") && !m.labelIds.includes("SPAM") : m.labelIds.includes(label)) && (from === undefined || (m.from ?? "").includes(from)) && wanted.every((w) => words(m.subject).includes(w)));
+      const hits = [...this.messages.values()].filter((m) => !m.labelIds.includes("TRASH") && !m.labelIds.includes("SPAM") && (label === null || m.labelIds.includes(label)) && (!from || (m.from ?? "").includes(from)) && wanted.every((w) => words(m.subject).includes(w)));
       return json({ messages: hits.map((m) => ({ id: m.id, threadId: m.threadId })) });
     }
     throw new Error(`FakeGmail: unsupported ${method} ${path}`);

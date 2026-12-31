@@ -1,6 +1,7 @@
 import { errorText } from "@core/error-display.js";
 import { nullIfNotInMailbox } from "./gmail-api.js";
-import { inspectSameSubject, restoreTrashed, trashSameSubject, type SameSubject, type TrashedMessages } from "./subject-delete.js";
+import { inspectSameSubject, trashSameSubject, type SameSubject } from "./subject-delete.js";
+import { restoreTrashed, type TrashedMessages } from "./trash.js";
 
 // The service worker's end of the Delete same subject button (gmail-delete-button.ts), whose content
 // script has no Gmail API token.
